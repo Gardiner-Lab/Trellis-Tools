@@ -8,6 +8,11 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.73.2] - 2026-11-29
+Pins HPC Terminal 0.2.3.
+
+- **HPC Terminal:** Help and About name who is signed in beside Log out, as its other pages do.
+
 ## [2.73.1] - 2026-11-29
 Pins HPC Terminal 0.2.2.
 
