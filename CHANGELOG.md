@@ -8,6 +8,13 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.73.1] - 2026-11-29
+Pins HPC Terminal 0.2.2.
+
+- **HPC Terminal:** two sessions as the same user on the same machine each get a tmux screen of their
+  own, instead of sharing one. A session's page that has gone offers to open its connection again,
+  which picks up the work left in tmux. The bar shows who is signed in and Log out.
+
 ## [2.73.0] - 2026-11-29
 Pins MoClo 1.25.0, Sequence Editor 0.30.0, Lab Notebook 0.40.2, Seed Bank 0.15.1, Lab Stocks 0.26.2,
 Booking 0.6.1, Lab Map 0.4.1 and Genome Browser 0.16.0.
