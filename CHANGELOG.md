@@ -8,6 +8,28 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.73.0] - 2026-11-29
+Pins MoClo 1.25.0, Sequence Editor 0.30.0, Lab Notebook 0.40.2, Seed Bank 0.15.1, Lab Stocks 0.26.2,
+Booking 0.6.1, Lab Map 0.4.1 and Genome Browser 0.16.0.
+
+- **MoClo:** what people write is no longer put into the page as markup. A reaction that cannot be
+  made is refused instead of written up. A part's size is the plasmid it is supplied in, and its level
+  is saved when it is made. The backbone and plasmid cards are laid out afresh.
+- **Sequence Editor:** a Level 0 part can come from a linear fragment. Editing a plasmid no longer
+  overwrites the part contributed from it, and the Golden Gate check reads the sequence's own topology.
+  The toolbar shows what you reach for and puts the rest a click away, and every shortcut is listed.
+- **Lab Notebook:** Ctrl+Z steps back through a whole table, columns can be set to a width, and
+  headings take formatting. The marker pen works in table cells and steps. Escape closes a dialog.
+- **Seed Bank and Lab Stocks:** a near miss in the tick column ticks the row instead of opening it. A
+  search that finds nothing says so. Lab Stocks finds a freezer however its minus and degree signs are
+  typed.
+- **Booking:** a booking that has ended is kept as it was. Finding a free slot offers only what can be
+  booked, and time already gone cannot be dragged on.
+- **Lab Map:** deleting a map works again. The search finds a place however its minus and degree signs
+  are typed, and a link to a place taken off the map says so.
+- **Genome Browser:** Start at takes a gene's name. An analysis that finishes with its dialog closed
+  says so in the corner. Opening the browser twice no longer draws two, and Back keeps the last change.
+
 ## [2.72.0] - 2026-11-25
 Pins Lab Notebook 0.39.0.
 
