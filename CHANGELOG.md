@@ -8,6 +8,18 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.74.1] - 2026-11-30
+
+### Fixed
+- **An update keeps the port the suite is served on.** `install.sh` learned the port from `--port`,
+  then from an old standalone MoClo's published port, then fell back to 8080 — and it writes what it
+  settles on into `.env`. So updating an installation served on any other port moved it to 8080 and
+  the site stopped answering where people reach it. An existing `.env` is read first now.
+- **The parts repair runs on an older Docker Compose.** Its check for a running MoClo used
+  `docker compose ps --status running --services`, which needs a newer Compose than some hosts have;
+  on an older one it printed nothing and the script refused to run on a suite that was up. It asks
+  Docker about the container by name instead.
+
 ## [2.74.0] - 2026-11-30
 Pins MoClo 1.25.1, and adds a repair for parts already in a library.
 

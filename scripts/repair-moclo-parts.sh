@@ -15,8 +15,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if ! docker compose ps --status running --services 2>/dev/null | grep -qx moclo; then
-    echo "The moclo service is not running. Start the suite first: ./install.sh --yes" >&2
+# The container is asked about by name rather than through `docker compose ps
+# --status running --services`, which needs a newer Compose than some hosts
+# have: on an older one it prints nothing and this script refused to run on a
+# suite that was up. The name is fixed by container_name in docker-compose.yml.
+MOCLO_CONTAINER=moclo-library-tool
+if [ "$(docker inspect -f '{{.State.Running}}' "$MOCLO_CONTAINER" 2>/dev/null)" != "true" ]; then
+    echo "The MoClo container ($MOCLO_CONTAINER) is not running." >&2
+    echo "Start the suite first, then run this again:  ./install.sh --yes" >&2
     exit 1
 fi
 
@@ -27,4 +33,4 @@ if [ "${1:-}" = "--apply" ]; then
 fi
 
 # The script is piped in: the image carries the application, not this repository.
-docker compose exec -T moclo python - "$@" < scripts/repair_moclo_parts.py
+docker exec -i "$MOCLO_CONTAINER" python - "$@" < scripts/repair_moclo_parts.py

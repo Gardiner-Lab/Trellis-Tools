@@ -254,7 +254,13 @@ if [ "$FRESH" = 0 ]; then
 fi
 
 # --- settings -----------------------------------------------------------------
-[ -n "$PORT" ] || PORT="${OLD_PORT:-8080}"
+# An installation that already exists keeps the port it is served on. Only
+# --port, then an old MoClo's published port, then 8080. Without this an update
+# of a suite on any other port fell through to 8080 and force_env below wrote
+# that into .env, so a site served on 443 stopped answering there.
+ENV_PORT=""
+[ -f .env ] && ENV_PORT="$(grep -E '^SUITE_PORT=' .env | head -1 | cut -d= -f2- | tr -d '[:space:]')"
+[ -n "$PORT" ] || PORT="${ENV_PORT:-${OLD_PORT:-8080}}"
 case "$PORT" in ''|*[!0-9]*) die "--port must be a number" ;; esac
 
 if [ -n "$SRC" ] && docker volume inspect "$SUITE_VOLUME" >/dev/null 2>&1; then
