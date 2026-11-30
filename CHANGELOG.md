@@ -8,6 +8,27 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.74.0] - 2026-11-30
+Pins MoClo 1.25.1, and adds a repair for parts already in a library.
+
+- **MoClo: a Level 1 unit is the fragment BpiI releases, not the whole Level 1 plasmid.** A finished
+  plasmid is registered as a part so it can be used at the next level, and that part was given the
+  plasmid's entire circular sequence — so a unit carried its pICH47xxx backbone and both BpiI sites
+  into every Level 2 product, which came out kilobases too long and still cut with BpiI.
+- **MoClo: a part cannot be stored describing DNA it does not carry.** A part's sequence must begin
+  with its 5' overhang and end with its 3'; the rule was only applied to uploads, and assembly
+  bypassed it. It is enforced on the way into the library now, whoever creates the part.
+- **MoClo: the Guide Designer's Level 0 guide modules are the fragment BsaI releases.** Found by the
+  rule above: each module part held the whole ~2 kb module plasmid and declared the overhangs the
+  guide *oligos* are ordered with, rather than its array fusion sites.
+- **MoClo: pAGM4673 can be uploaded as a backbone again.** The guard against filing a dummy or
+  end-linker as a backbone judged on overhangs alone, and a Level 2 acceptor presents the same pair
+  as end-linker 7. What the sites cut out tells them apart.
+- **A repair for parts already stored wrong:** `./scripts/repair-moclo-parts.sh` digests each suspect
+  part the way the tool now does and stores what the enzyme releases. It is a dry run unless given
+  `--apply`, takes a backup first, and repairs only what the digest reads unambiguously — parts whose
+  declared overhangs are wrong as well as their sequence are held back until `--also-overhangs`.
+
 ## [2.73.2] - 2026-11-29
 Pins HPC Terminal 0.2.3.
 
