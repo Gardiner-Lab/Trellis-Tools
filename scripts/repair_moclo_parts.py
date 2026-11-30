@@ -214,7 +214,12 @@ def main():
         print('\n  Open each in the tool and replace it by hand.')
 
     if not args.apply:
-        print('\nDry run: nothing was changed. Pass --apply to write these repairs.')
+        if repairs:
+            print('\nDry run: nothing was changed. Pass --apply to write these repairs.')
+        else:
+            # Only the ones no digest can read are left; --apply has nothing to do.
+            print('\nNothing here can be repaired automatically, so there is nothing '
+                  'for --apply to write.')
         return 0
 
     if not args.also_overhangs:
