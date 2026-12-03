@@ -8,6 +8,37 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.75.0] - 2026-12-03
+Pins MoClo 1.25.2, and tells people which of their parts the repair changed.
+
+### Read this if you use the CRISPR designer or have run the parts repair
+
+- **A repaired part now says so, on its own page.** The repair rewrites a part that held a whole
+  plasmid so it holds the fragment its enzyme releases. Afterwards the record looks perfectly
+  ordinary — but **anything assembled from that part beforehand was built from the old sequence and
+  is not corrected**. Cassettes, constructs and plasmids keep the sequence they were assembled with.
+  So each repaired part now carries a dated `PART REPAIRED` notice in its comments, shown as a
+  banner at the top of the part in the tool, saying what changed and what to re-check. The repair
+  prints the same list when it runs, and `./scripts/list_affected_constructs.py` says what was built
+  from each one. **The DNA in your freezer is unchanged — it is the records that were wrong.**
+- **`repair-moclo-parts.sh --skip NAME` leaves a named part alone.** A part whose `level` column is
+  empty is digested with BpiI by default, which is the wrong enzyme for a Level 0 part and reads a
+  fragment out of it that is not the part. One real part in a library here was flagged this way, and
+  "repairing" it would have cut 5,811 bp down to 1,463 bp and overwritten overhangs its sequence
+  genuinely carried. Hold such a part back by name and read it by hand; the rest still get repaired.
+  A dry run lists what it would change and writes nothing, as before.
+
+### Fixed
+- **MoClo: a Level 1 guide plasmid from the CRISPR designer was 8 bp too long.** Each 4 bp fusion
+  scar was written twice — the retained acceptor backbone carries both, and the guide array carries
+  its own copies, and the array was spliced in whole. Junctions read `GGAGGGAG` and `CGCTCGCT`, and
+  the Level 1 plasmid disagreed with the Level 1 unit part built from the same assembly by exactly
+  8 bp. Only this path was affected; every other assembly already dropped the duplicate scar.
+- **MoClo: a part states its two sizes separately.** A 141 bp guide module is supplied in a 1,979 bp
+  vector, and one unlabelled "Length" was read as whichever size the reader expected. The part page
+  now shows `Part size` ("the fragment its enzyme releases") and `Plasmid size` ("the plasmid you
+  pipette"), and an estimated plasmid size says that it is estimated.
+
 ## [2.74.1] - 2026-11-30
 
 ### Fixed

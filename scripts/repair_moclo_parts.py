@@ -70,6 +70,61 @@ def sites_inside(seq, enzyme):
     return seq.count(fwd) + seq.count(rev)
 
 
+# A repaired part looks perfectly ordinary afterwards: right sequence, right
+# overhangs, nothing to suggest it ever held anything else. But anyone who
+# built a cassette or a plasmid from it BEFORE the repair built it from the
+# wrong DNA, and those products are still in the library, still wrong, and
+# untouched by this script. So each repaired part carries a notice saying what
+# changed and what to check. The marker line is what the tool matches on to
+# show the notice on the part's page; the prose under it is for the person
+# reading the record, and for the GenBank file, where the marker goes along
+# too. Written into `comments` because it is the one field that already holds
+# a part's history and is shown in full.
+REPAIR_MARKER = 'PART REPAIRED'
+# Where the notice stops and whatever the part already said begins. An explicit
+# terminator rather than "up to the first blank line": the notice is several
+# paragraphs, so any rule based on blank lines truncates it, and a part's own
+# comments can start with anything at all.
+REPAIR_END = '(end of repair notice)'
+
+
+def repair_notice(stamp, enzyme, old_len, new_len, old_overhangs, new_overhangs,
+                  overhangs_changed):
+    """The notice stamped onto a repaired part, as the person will read it."""
+    lines = [
+        f'{REPAIR_MARKER} {stamp} — check anything built from this part before this date.',
+        '',
+        f'This part held {old_len} bp: the whole plasmid, not the DNA the record '
+        f'describes. It now holds the {new_len} bp fragment {enzyme} releases from '
+        f'that plasmid, overhangs included.',
+    ]
+    if overhangs_changed:
+        lines.append(
+            f'Its declared overhangs were {old_overhangs}, which the sequence did not '
+            f'carry; they are now {new_overhangs}, read from the digest.')
+    lines += [
+        '',
+        'Any cassette, construct or plasmid assembled from this part before the date '
+        'above was built from the old sequence and is NOT corrected by this repair. '
+        'Check those, and reassemble them if they matter. The part itself is correct '
+        'from here on; nothing about the physical DNA in your freezer has changed.',
+        REPAIR_END,
+    ]
+    return '\n'.join(lines)
+
+
+def with_notice(existing, notice):
+    """
+    Add the notice to a part's comments without losing what was there.
+
+    The notice goes first: it is the thing to read before trusting the record.
+    A part repaired twice keeps both notices rather than silently replacing the
+    first, because each names a different date to check against.
+    """
+    existing = (existing or '').strip()
+    return f'{notice}\n\n{existing}' if existing else notice
+
+
 def best_release(sources, enzymes, declared):
     """
     Digest each candidate source with each enzyme and return the first clean
@@ -107,10 +162,10 @@ def plan(parts_db, moclo_db):
     repairs, unfixable = [], []
     rows = parts_db.execute(
         'select id, name, sequence, overhang_5prime, overhang_3prime, '
-        'level, size, features, plasmid_id from parts'
+        'level, size, features, plasmid_id, comments from parts'
     ).fetchall()
 
-    for pid, name, seq, oh5, oh3, level, size, features, plasmid_id in rows:
+    for pid, name, seq, oh5, oh3, level, size, features, plasmid_id, comments in rows:
         seq = (seq or '').upper()
         oh5 = (oh5 or '').upper()
         oh3 = (oh3 or '').upper()
@@ -152,6 +207,7 @@ def plan(parts_db, moclo_db):
             'oh5': rel['overhang_5prime'],
             'oh3': rel['overhang_3prime'],
             'features': features_in_fragment(old_features, rel, len(src)),
+            'comments': comments,
             'old_size': size,
             # You pipette the whole plasmid the part is supplied in; that is the
             # size the reaction calculator needs, not the released fragment's.
@@ -170,6 +226,14 @@ def main():
                          'their sequence. Held back by default: where the overhangs agree '
                          'with the digest, two independent signals say what the part is, '
                          'and where they do not, only the digest does.')
+    ap.add_argument('--skip', action='append', metavar='NAME', default=[],
+                    help='leave this part alone, by exact name; repeatable. For a part the '
+                         'digest reads differently from how a person reads it, so the plan '
+                         'is wrong about it. The `level` column is NULL for most of the '
+                         'library, and a part whose level is unknown is digested with BpiI '
+                         'by default — which is the wrong enzyme for a Level 0 part, and '
+                         'reads a fragment out of it that is not the part. Repairing the '
+                         'rest should not wait on the one that has to be read by hand.')
     ap.add_argument('--parts-db', default=os.environ.get('PARTS_DATABASE_PATH',
                                                          '/data/parts.db'))
     ap.add_argument('--moclo-db', default=os.environ.get('DATABASE_PATH',
@@ -180,6 +244,17 @@ def main():
     moclo_db = sqlite3.connect(f'file:{args.moclo_db}?mode=ro', uri=True)
 
     repairs, unfixable = plan(parts_db, moclo_db)
+    if args.skip:
+        skipped = [r['name'] for r in repairs if r['name'] in args.skip]
+        repairs = [r for r in repairs if r['name'] not in args.skip]
+        missing = [n for n in args.skip if n not in skipped]
+        if skipped:
+            print(f'Skipping by name: {", ".join(skipped)}.\n')
+        if missing:
+            # Say so rather than silently repair something the caller meant to hold
+            # back because they spelled it differently.
+            print(f'WARNING: --skip named {", ".join(missing)}, which is not in the '
+                  f'repair plan. Check the spelling.\n')
     total = parts_db.execute('select count(*) from parts').fetchone()[0]
 
     print(f'{total} parts in {args.parts_db}\n')
@@ -241,14 +316,18 @@ def main():
     shutil.copystat(args.parts_db, backup) if os.path.exists(args.parts_db) else None
     print(f'\nParts database copied to {backup}')
 
+    day = datetime.now().strftime('%Y-%m-%d')
     with parts_db:
         for r in repairs:
+            notice = repair_notice(day, r['enzyme'], r['old_len'], r['new_len'],
+                                   r['old_overhangs'], r['new_overhangs'],
+                                   r['overhangs_change'])
             parts_db.execute(
                 'update parts set sequence = ?, overhang_5prime = ?, overhang_3prime = ?, '
-                'features = ?, size = ? where id = ?',
+                'features = ?, size = ?, comments = ? where id = ?',
                 (r['sequence'], r['oh5'], r['oh3'],
                  json.dumps(r['features']) if r['features'] else None,
-                 r['size'], r['id'])
+                 r['size'], with_notice(r['comments'], notice), r['id'])
             )
     print(f'{len(repairs)} part(s) repaired.')
 
@@ -264,6 +343,28 @@ def main():
         print('ERROR: these parts still do not carry their overhangs: ' + ', '.join(bad))
         return 1
     print('Checked: every repaired part now begins and ends on its own overhangs.')
+
+    # The parts are right now; what was built from them while they were wrong is
+    # not, and this script does not touch assemblies. Say so plainly, name the
+    # parts, and point at the script that lists what was built from each — the
+    # repair is only half the job if nobody is told to go and look.
+    print(f"\n  NOTICE — {len(repairs)} part(s) changed, dated {day}:")
+    for r in repairs:
+        print(f"    {r['name']}: {r['old_len']} bp -> {r['new_len']} bp"
+              + (f", overhangs {r['old_overhangs']} -> {r['new_overhangs']}"
+                 if r['overhangs_change'] else ''))
+    print(f"""
+  Each of those now carries a "{REPAIR_MARKER}" note in its comments, shown on
+  its page in the tool, so whoever opens it next sees what changed.
+
+  Anything assembled from them BEFORE today was built from the old sequence and
+  is NOT repaired by this: cassettes, constructs and plasmids keep the sequence
+  they were assembled with. To see what is affected:
+
+      ./scripts/list_affected_constructs.py
+
+  Tell the people whose parts these are. The DNA in the freezer is unchanged —
+  it is the records that were wrong.""")
     return 0
 
 
