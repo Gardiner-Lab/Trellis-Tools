@@ -8,7 +8,7 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.75.0] - 2026-12-03
+## [2.75.1] - 2026-12-03
 Pins MoClo 1.25.2, and tells people which of their parts the repair changed.
 
 ### Read this if you use the CRISPR designer or have run the parts repair
