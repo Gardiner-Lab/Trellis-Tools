@@ -8,6 +8,39 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.75.2] - 2026-12-03
+
+### Changed
+- Pins MoClo Library Tool 1.25.3.
+
+### Fixed (in MoClo 1.25.3)
+- **One splice, instead of four.** Joining an insert to a digested backbone is one operation and
+  the tool had written it out four times; the copies disagreed, which is how the CRISPR
+  designer's Level 1 guide plasmids came to carry each 4 bp fusion scar twice and run 8 bp long.
+  2.75.1 fixed that path in place and left the duplicates standing. There is now a single
+  `splice_into_slot()`, a single `released_level1_insert()`, and a test that fails if a fifth
+  copy appears.
+- **Guide plasmids named cassettes that did not exist**, so a guide unit from the designer could
+  never be picked on the Plasmid Assembly page. The array is registered as a real cassette now.
+  Multigene plasmids built by hand had the same defect, from a different cause, and are fixed
+  too.
+- **The Level 1 guide unit** is `<base>_L1_unit` rather than `<base>_L1_L1`, and is filed as
+  non-coding: a tRNA-sgRNA array transcribes guide RNA and has no reading frame.
+- **The Plasmid Assembly page showed a size that disagreed with its own simulation**, because the
+  browser computed a second figure that counted the discarded stuffer and double-counted the
+  fusion scars. It shows the simulated figure, and runs the simulation on selection rather than
+  waiting to be asked.
+- **Cassette orientation could not be set on that page at all**: a `slot_count` /
+  `cassette_slots` name mismatch left the value undefined, so the slot list drew nothing and took
+  the Forward/Reverse controls with it, and the guard against overfilling a one-slot acceptor
+  never fired.
+
+### Note for existing libraries
+Three Level 1 guide plasmids made before 1.25.2 still carry the doubled scars and remain 8 bp
+too long; `scripts/repair-moclo-parts.sh` repairs parts, not assemblies. Rebuild them through the
+designer, or ask for a targeted repair.
+
+
 ## [2.75.1] - 2026-12-03
 Pins MoClo 1.25.2, and tells people which of their parts the repair changed.
 
