@@ -8,6 +8,46 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.75.3] - 2026-12-04
+
+### Changed
+- Pins MoClo Library Tool 1.25.4.
+
+### Fixed (in MoClo 1.25.4)
+- **A downloaded record is its own sequence.** The GenBank export wrapped every part and cassette
+  in synthetic Type IIS sites, so the file length never matched the size the library reported: a
+  142 bp Level 0 guide module downloaded as a 156 bp file, and those sites existed nowhere. The
+  two sizes a record has are now named in the annotations instead, `/part_size` and
+  `/plasmid_size`. Re-uploading still works, via the overhang qualifiers the files already carried.
+- **A site that runs through a plasmid's origin is found.** Site finding read the sequence as a
+  line, so a recognition site straddling position 0 was invisible. Measured across every rotation
+  of two fixtures: a Level 1 construct released nothing at 22 of 284 rotations, and a Level 1
+  acceptor offered no slot at 81 of 154 — which could refuse a real pICH47742 as "not an acceptor"
+  for no reason but how its file was rotated. Both now pass at every rotation.
+- **A digest's vector half is told from its insert by what it carries, not by which is shorter.**
+  The old rule breaks as soon as an insert outgrows its carrier, which is how a Level 1 unit in a
+  binary vector came to be filed as a 5,811 bp "part". Where a digest has more than one reading
+  and the annotations do not settle it, the tool now refuses by name and lists every candidate
+  rather than picking one.
+- **The plasmid-size approximation lives in one place** and reports whether it is a recorded size
+  or a guess, so the number and the caveat cannot be separated.
+
+### Added
+- **A write that empties the library leaves a trace.** Every MoClo write passes through one
+  connection manager, which now counts rows on the way in and, on the way out, spills any watched
+  table that lost half of itself to `lost_entries/` before the commit lands. It does not block the
+  write; nightly backups stay the recovery path, and this makes a silent loss visible on the day.
+- **An upstream-ATG screen on every assembly.** A fusion scar can create an ATG that exists in
+  neither part, so a scanning ribosome meets a start codon that appears in no part record. The
+  screen reports those separately from ordinary upstream ATGs, says which open a reading frame
+  that closes before the CDS, and subtracts the ones spliced out of the mature message.
+
+### Attribution
+Three of the rules above are taken from [SpliceCraft](https://github.com/Binomica-Labs/SpliceCraft)
+by Sebastian Cocioba (Binomica Labs), MIT licensed. No SpliceCraft code is used or derived from;
+see the MoClo tool's `NOTICE` and its About page.
+
+
 ## [2.75.2] - 2026-12-03
 
 ### Changed
