@@ -8,6 +8,36 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.76.0] - 2026-12-04
+
+### Changed
+- Pins MoClo Library Tool 1.26.0.
+
+### Added (in MoClo 1.26.0)
+- **An assembled transcription unit is screened for what the ribosome will actually meet.** Three
+  checks run on every assembly: upstream ATGs, cryptic splice pairs, and the start codon's own
+  context scored against real plant starts. All three belong to assembly rather than to a part,
+  because a 4 bp fusion scar can create each hazard — a codon or splice site spanning a join
+  exists in neither part alone.
+
+  The one worth knowing about at the bench: a cryptic splice pair that removes a multiple of
+  three leaves a protein in frame and near the right size, so it is antibody-positive while
+  quietly missing a piece. A western does not catch that.
+
+  Each screen says what it cannot do. The splice scan is consensus-based and says so, since a
+  clean result means "nothing obvious" rather than "nothing". The context score gives no
+  initiation rate and refuses to score an ATG with too little sequence upstream rather than
+  returning a number that would read as neutral. The library has no 5'UTR or TSS part type, so
+  the leader is taken from the last non-coding part before the CDS and every result names that
+  assumption.
+
+### Attribution
+The plant initiation matrix is vendored from
+[SpliceCraft](https://github.com/Binomica-Labs/SpliceCraft) (Sebastian Cocioba, Binomica Labs),
+MIT licensed, keeping its own copyright and permission notice. MIT is GPL-compatible, so the
+suite still ships under its own terms. See the MoClo tool's `NOTICE` and `LICENSES/`.
+
+
 ## [2.75.3] - 2026-12-04
 
 ### Changed
