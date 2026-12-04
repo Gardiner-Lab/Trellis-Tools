@@ -8,6 +8,30 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.76.1] - 2026-12-04
+
+### Changed
+- Pins MoClo Library Tool 1.26.1.
+
+### Fixed (in MoClo 1.26.1)
+Three defects in the pre-mRNA screens added in 2.76.0, all found by running them over the real
+library and by looking at the pages rather than by the test suite.
+
+- **They warned about every ordinary construct.** The leader was read from the start of the
+  promoter *part* — 517 bp of the demo 35S, where a plant 5'UTR is 50-150 — so every working unit
+  reported 6 to 13 "upstream ATGs" that sit in promoter DNA and are never transcribed. Capped at
+  200 bp; the demo units now report 2. The splice screen paired every donor with every acceptor
+  in range, turning 21 donors into 121 "pairs" on a Level 2 cassette; each donor now keeps one
+  acceptor and the report is capped at ten, saying how many it found.
+- **The caveat said there was no promoter when one was on the same page.** Adjacent MoClo parts
+  share their 4 bp scar, so a promoter handing over an `AATG` overhang ends four bases past the
+  ATG — asking which part ends before the CDS found no promoter at all. The caveat now names the
+  part and its length.
+- **A part's plasmid size named a record id**, not a plasmid: "the plasmid you pipette —
+  b4652738-3e3a-4637-9457-924038b21830". Resolved to the plasmid's name, and an id that names
+  nothing to a reader is no longer shown.
+
+
 ## [2.76.0] - 2026-12-04
 
 ### Changed
