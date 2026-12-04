@@ -8,6 +8,34 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.77.0] - 2026-12-04
+
+### Changed
+- Pins Seed Bank 0.16.0, Lab Stocks 0.27.0 and Lab Notebook 0.41.0.
+
+### Added (in Seed Bank 0.16.0 and Lab Stocks 0.27.0)
+- **Sort a listing by clicking its column headers**, in both tools. Click to order by that column,
+  click again to reverse; the rows reorder in the table already on screen, so nothing refetches and
+  the ticks in the first column stay put. Ordering is natural, which is the point for codes —
+  DEMO-S-0002 before DEMO-S-0010 — and numbers carry their units. Dates needed the care: both tools
+  show DD-MM-YYYY, which orders by day before year, so a date is turned back into YYYY-MM-DD before
+  comparing. Without that, sorting for the latest thing added would have been quietly wrong.
+- **An "Added by" column**: on lines, seed lots and plants in Seed Bank; on glycerol stocks and
+  primers in Lab Stocks. Your own name is marked, and one click on the header groups your records
+  together — which is the point of asking for both of these at once.
+
+### Added (in Lab Notebook 0.41.0)
+- **Add a block where you are, not only at the foot of the page.** Every block's gutter gains a ＋
+  that opens "Add below this block". Until now the Add bar only appended, so a paragraph wanted
+  between two tables of a protocol started at the bottom and had to be walked up a click at a time.
+  It is the same bar with a position to insert at, so everything is available at every point, not
+  just text.
+
+### Note
+`sorting.js` is byte-identical in Seed Bank and Lab Stocks, the way `dymo.js` is: one behaviour,
+two tools, no room to drift. Its tests are shared too and run in both CI workflows.
+
+
 ## [2.76.1] - 2026-12-04
 
 ### Changed
