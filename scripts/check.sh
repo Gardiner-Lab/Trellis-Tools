@@ -23,6 +23,21 @@ env_value() {
 }
 
 SUITE_PORT="${SUITE_PORT:-$(env_value SUITE_PORT)}"
+
+# With a university certificate (certs/.provided) the certificate names the
+# server, not localhost, so https://localhost can never pass. The name on the
+# certificate is used instead, still reaching this machine (--resolve), so the
+# certificate is checked as visitors see it and a public DNS answer is not needed.
+RESOLVE=()
+if [[ -z "${BASE:-}" && -f "$ROOT/certs/.provided" && -r "$ROOT/certs/suite.crt" ]] && command -v openssl >/dev/null 2>&1; then
+  cert_name="$(openssl x509 -in "$ROOT/certs/suite.crt" -noout -ext subjectAltName 2>/dev/null \
+    | grep -o 'DNS:[^,[:space:]]*' | head -1 | cut -d: -f2)"
+  if [[ -n "$cert_name" && "$cert_name" != \** ]]; then
+    port="${SUITE_PORT:-8080}"
+    if [[ "$port" == 443 ]]; then BASE="https://$cert_name"; else BASE="https://$cert_name:$port"; fi
+    RESOLVE=(--resolve "$cert_name:$port:127.0.0.1" --resolve "$cert_name:80:127.0.0.1")
+  fi
+fi
 BASE="${BASE:-https://localhost:${SUITE_PORT:-8080}}"
 fail=0
 
@@ -39,7 +54,7 @@ if [[ -f "$CA" && ! -f "$ROOT/certs/.provided" ]]; then
   CA_OPTS=(--cacert "$CA")
   command curl --version 2>/dev/null | grep -qi schannel && CA_OPTS+=(--ssl-no-revoke)
 fi
-curl() { command curl "${CA_OPTS[@]}" "$@"; }
+curl() { command curl "${CA_OPTS[@]}" "${RESOLVE[@]}" "$@"; }
 
 ok()  { printf '  \033[32mok\033[0m   %-18s %s\n' "$1" "$2"; }
 bad() { printf '  \033[31mFAIL\033[0m %-18s %s\n' "$1" "$2"; fail=1; }
@@ -96,7 +111,7 @@ echo "The proxy and the sign-in:"
 code="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/suite-health")"
 if [[ "$code" == 200 ]]; then ok "https" "the certificate is trusted for ${BASE#https://}"
 else bad "https" "no trusted https answer ($code): see docs/HTTPS.md, or run ./scripts/make-certs.sh"; fi
-answer="$(command curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "${BASE/https:/http:}/parts")"
+answer="$(command curl "${RESOLVE[@]}" -s -o /dev/null -w '%{http_code} %{redirect_url}' "${BASE/https:/http:}/parts")"
 if [[ "${answer%% *}" == 301 && "${answer#* }" == https://* ]]; then ok "http" "plain http goes on to https"
 else bad "http" "plain http should be sent to https (got $answer)"; fi
 route "/lab-suite-ca.crt"  200 "the lab's certificate, to trust, before signing in"
@@ -136,13 +151,40 @@ tool "/genome/health"   "Genome Browser"    GENOME_VERSION   genome-browser
 tool "/terminal/health" "HPC Terminal"      TERMINAL_VERSION hpc-terminal
 tool "/backup/health"   "backup console"    SUITE_VERSION    lab-suite-backup
 
-# The file converter has no route through the proxy: where this runs on the
-# server itself, Docker says how it is.
-if [[ "$BASE" == https://localhost* ]] && command -v docker >/dev/null 2>&1; then
-  echo "Inside the server:"
-  state="$(docker inspect -f '{{.State.Health.Status}}' lab-converter 2>/dev/null)"
-  if [[ "$state" == healthy ]]; then ok "converter" "file converter: healthy"
-  else bad "converter" "file converter: ${state:-not running}"; fi
+# Inside the server, Docker says how this install's containers are. A health
+# route answers from what the tool has already loaded, so a container whose
+# files were taken from under it still looks healthy above: it fails only when
+# it next opens a file (a lazy import, an export, a conversion), as when
+# Docker's storage is moved or remounted under running containers. So each
+# container must be running
+# and able to list its own /usr/bin; `docker compose up -d --force-recreate`
+# rebuilds the ones that cannot, and leaves the data volumes alone.
+project="${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME)}"
+[[ -n "$project" ]] || project="$(sed -n 's/^name:[[:space:]]*//p' "$ROOT/docker-compose.yml" | head -1 | tr -d "\r\"'")"
+if command -v docker >/dev/null 2>&1; then
+  if ! containers="$(docker ps -a --filter "label=com.docker.compose.project=$project" \
+      --filter "label=com.docker.compose.oneoff=False" --format '{{.Names}} {{.State}}' 2>/dev/null)"; then
+    echo "Inside the server: skipped, Docker did not answer (run with sudo where Docker needs it)."
+  elif [[ -n "$containers" ]]; then
+    echo "Inside the server:"
+    broken=0
+    while read -r name state; do
+      [[ -n "$name" ]] || continue
+      if [[ "$state" != running ]]; then bad "$name" "not running ($state)"; continue; fi
+      files="$(MSYS_NO_PATHCONV=1 docker exec "$name" ls -A /usr/bin 2>/dev/null | wc -l | tr -d ' ')"
+      if [[ "${files:-0}" -gt 0 ]]; then ok "$name" "running, its files are there"
+      else bad "$name" "running, but its own files are gone"; broken=1; fi
+    done <<<"$(sort <<<"$containers")"
+    # The file converter has no route through the proxy, so its health is asked here.
+    state="$(docker inspect -f '{{.State.Health.Status}}' lab-converter 2>/dev/null)"
+    if [[ "$state" == healthy ]]; then ok "converter" "file converter: healthy"
+    else bad "converter" "file converter: ${state:-not running}"; fi
+    if [[ "$broken" == 1 ]]; then
+      echo "  A container without its files keeps serving what it had loaded, then fails." >&2
+      echo "  Rebuild them from their images (the data volumes are kept):" >&2
+      echo "    docker compose up -d --force-recreate" >&2
+    fi
+  fi
 fi
 
 if [[ "$fail" == 0 ]]; then
