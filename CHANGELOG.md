@@ -11,7 +11,7 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [2.78.0] - 2026-12-08
 
 ### Changed
-- Pins Sequence Editor 0.31.0, Lab Stocks 0.28.0, Seed Bank 0.17.0 and Genome Browser 0.17.0.
+- Pins Sequence Editor 0.31.1, Lab Stocks 0.28.0, Seed Bank 0.17.0 and Genome Browser 0.17.0.
 - **Primer melting temperatures follow OligoCalc's nearest-neighbour method** by default, in the Sequence
   Editor and in Lab Stocks alike (50 nM primer, 50 mM Na⁺, whole degrees), so a primer shows the same
   Tm in both and on oligocalc.eu. The editor can switch to Primer-BLAST / primer3 or its previous method,
@@ -19,10 +19,11 @@ and the project uses [semantic versioning](https://semver.org/).
 - **Pages remember where this tab was**: the Genome Browser reopens the genome it had open, Lab Stocks and
   the Seed Bank open on the section last used.
 
-### Added (in Sequence Editor 0.31.0)
+### Added (in Sequence Editor 0.31.0 and 0.31.1)
 - Primers designed within ranges for where each starts and ends, with a GC range and a choice of 3′ end;
   the best five pairs offered; a partner designed for a primer you already have, pasted or from Lab Stocks.
-- Double-click inside a selection: Add feature, Primer from selection (one primer, no pair), Design primers.
+- Double-click inside a selection: Add feature, Primer from selection (one primer, no pair, its sequence
+  editable), Design primers.
 - Primer analysis in a window of its own: pasted primers compared with each other, and placed on one of My
   sequences if chosen.
 - A selection dragged to the edge of the pane scrolls it.
