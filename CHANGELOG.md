@@ -8,6 +8,14 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.78.1] - 2026-12-08
+
+### Changed
+- Pins MoClo Library Tool 1.26.2: Assembled Plasmids, Backbones and My Cassettes keep themselves current
+  (reloading when the tab is shown again, keeping the search) instead of offering a Refresh button; a
+  renamed plasmid's card shows the new name at once; an edited backbone no longer makes the next upload
+  go twice.
+
 ## [2.78.0] - 2026-12-08
 
 ### Changed
