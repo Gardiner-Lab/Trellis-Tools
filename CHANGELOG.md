@@ -8,6 +8,16 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.79.0] - 2026-12-10
+
+### Changed
+- Pins Lab Notebook 0.42.1: tables take Excel's formulas (`=SUM(A1:D1)` for a row's cells, `A:C` whole
+  columns, `$A$1`, and Excel's functions such as COUNT, STDEV, ROUNDUP, IF, IFERROR, SUMIF and COUNTIF);
+  cells are picked out by dragging, or by a column's letter or a row's number, and copied with Ctrl+C;
+  **Copy table** copies a whole table to paste into another day or experiment, formulas and all; and
+  columns move with ◀ ▶ under Columns, their formulas following. A column's formula fills down as in
+  Excel, so `=SUM(A1:B1)` adds up each row's own cells.
+
 ## [2.78.1] - 2026-12-08
 
 ### Changed
