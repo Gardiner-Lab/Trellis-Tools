@@ -354,7 +354,7 @@ function renderArchives() {
       <td class="num">${bytes(a.bytes)}</td>
       <td>${esc(a.created_at)}</td>
       <td style="white-space:nowrap;text-align:right">
-        <a class="btn btn-sm btn-secondary" href="api/archives/${encodeURIComponent(a.name)}/download">Download</a>
+        ${STATE.status && STATE.status.operator ? `<a class="btn btn-sm btn-secondary" href="api/archives/${encodeURIComponent(a.name)}/download">Download</a>` : ''}
         <button class="btn btn-sm btn-secondary" data-verify="${esc(a.name)}">Verify</button>
         <button class="btn btn-sm" data-restore="${esc(a.name)}">Restore</button>
         <button class="btn btn-sm btn-secondary" data-delete="${esc(a.name)}" title="Delete this archive">✕</button>

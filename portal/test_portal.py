@@ -1253,3 +1253,96 @@ def test_the_servers_limit_bounds_the_dashboards_networks(tmp_path, monkeypatch)
     res = client.put('/api/admin/terminal', json={'networks': [{'network': '131.211.32.0/24'}]})
     assert res.status_code == 400 and 'outside what the server allows' in res.get_json()['error']
     assert client.put('/api/admin/terminal', json={'networks': [{'network': '192.168.2.0/24'}]}).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# An administrator manages accounts and access, not the labs' work
+# ---------------------------------------------------------------------------
+
+def test_a_password_set_by_an_administrator_signs_in_once_to_choose_your_own(portal):
+    module, client, _ = portal
+    leavers(module)
+    sign_in(client, 'boss', 'boss-password')
+    assert client.put('/api/admin/users/dave/password', json={'password': 'boss-chose-1'}).status_code == 200
+    dave = module.app.test_client()
+    res = sign_in(dave, 'dave', 'boss-chose-1').get_json()
+    assert res['must_change'] is True
+    # Nothing opens with it: not the tools, not the dashboard's other parts.
+    assert check(dave).status_code == 401
+    assert dave.get('/api/admin/overview').status_code in (401, 403)
+    me = dave.get('/api/session').get_json()['user']
+    assert me['must_change'] is True and me['password_set_by']['set_by'] == 'boss'
+    # Not the password boss chose, again.
+    again = dave.post('/api/account/password', json={'current': 'boss-chose-1', 'new': 'boss-chose-1'})
+    assert again.status_code == 400 and 'boss' in again.get_json()['error']
+    assert dave.post('/api/account/password', json={'current': 'boss-chose-1', 'new': 'daves-own-1'}).status_code == 200
+    assert check(dave).status_code == 200
+    # And the next sign-in is an ordinary one.
+    later = module.app.test_client()
+    assert sign_in(later, 'dave', 'daves-own-1').get_json().get('must_change') is None
+    assert check(later).status_code == 200
+
+
+def test_an_account_made_for_someone_signs_in_once_too(portal):
+    module, client, _ = portal
+    lab, _ = leavers(module)
+    alice = module.app.test_client()
+    sign_in(alice, 'alice', 'alice-password')
+    assert alice.post(f"/api/lab/{lab['id']}/members", json={'username': 'gina', 'password': 'alice-chose-1'}).status_code == 201
+    gina = module.app.test_client()
+    assert sign_in(gina, 'gina', 'alice-chose-1').get_json()['must_change'] is True
+    assert check(gina).status_code == 401
+
+
+def test_the_access_log_is_for_the_people_concerned_and_their_lab_admins(portal):
+    module, client, _ = portal
+    lab, other = leavers(module)
+    sign_in(client, 'boss', 'boss-password')
+    client.put('/api/admin/users/dave/password', json={'password': 'boss-chose-1'})
+    client.post(f"/api/lab/{other['id']}/members", json={'username': 'erin'})
+    # The administrator sees all of it.
+    actions = {(e['action'], e['target']) for e in client.get('/api/access-log').get_json()['entries']}
+    assert ('set a new password', 'dave') in actions and ('added to the lab', 'erin') in actions
+    # Gardiner Lab's lab admin sees what concerns its people.
+    alice = module.app.test_client()
+    sign_in(alice, 'alice', 'alice-password')
+    seen = alice.get('/api/access-log').get_json()['entries']
+    assert {'dave', 'erin'} <= {e['target'] for e in seen}
+    assert all(e['actor'] == 'boss' for e in seen)
+    # A member sees only their own.
+    fred = module.app.test_client()
+    sign_in(fred, 'fred', 'fred-password-1')
+    assert fred.get('/api/access-log').get_json()['entries'] == []
+
+
+def test_an_administrator_does_not_see_the_report_of_someones_work(portal, tmp_path, monkeypatch):
+    module, client, _ = portal
+    leavers(module)
+    _tool_databases(tmp_path, monkeypatch, module.directory.find('dave')['id'])
+    sign_in(client, 'boss', 'boss-password')
+    assert client.get('/api/people/dave/report').status_code == 403
+    users = {u['username']: u for u in client.get('/api/admin/overview').get_json()['users']}
+    assert users['dave']['can_see_work'] is False
+    # Archiving is account management: still theirs, and the copy is kept for the lab.
+    assert client.post('/api/people/dave/archive').status_code == 200
+    assert client.get('/api/people/dave/report?copies=1').status_code == 403
+    alice = module.app.test_client()
+    sign_in(alice, 'alice', 'alice-password')
+    assert len(alice.get('/api/people/dave/report?copies=1').get_json()['copies']) == 1
+
+
+def test_an_administrator_does_not_add_themselves_to_a_lab_with_people_in_it(portal):
+    module, client, _ = portal
+    lab, other = leavers(module)
+    sign_in(client, 'boss', 'boss-password')
+    r = client.post(f"/api/lab/{lab['id']}/members", json={'username': 'boss'})
+    assert r.status_code == 403 and 'lab admin' in r.get_json()['error']
+    assert client.put('/api/admin/users/boss/lab', json={'lab_id': lab['id']}).status_code == 403
+    assert module.labs.role_in('boss', lab['id']) is None
+    # A new lab nobody is in yet is fine.
+    empty = module.labs.create('New Lab', 'boss')
+    assert client.post(f"/api/lab/{empty['id']}/members", json={'username': 'boss'}).status_code == 201
+    # Nor do they raise their own role in it: its lab admin does.
+    assert client.put(f"/api/lab/{empty['id']}/members/boss", json={'role': 'lab_admin'}).status_code == 403
+    # Once in a lab, their lab role is what the tools go by.
+    assert client.get('/api/session').get_json()['user']['lab_role'] == 'member'

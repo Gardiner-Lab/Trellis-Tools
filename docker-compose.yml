@@ -610,6 +610,9 @@ services:
       - SUITE_DASHBOARD_URL=/account/
       # Backups may only be written below these paths.
       - ALLOWED_BACKUP_ROOTS=${ALLOWED_BACKUP_ROOTS:-/mnt:/backup}
+      # 1: administrators may also download archives and change where backups go,
+      # each of which hands them every lab's data. For the server's operator to set.
+      - BACKUP_OPERATOR=${BACKUP_OPERATOR:-0}
       - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-true}
     expose:
       - "5002"

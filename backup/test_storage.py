@@ -131,6 +131,8 @@ def console(tmp_path, monkeypatch):
     monkeypatch.setenv('ALLOWED_BACKUP_ROOTS', str(allowed))
     monkeypatch.setenv('CONFIG_STORE', str(tmp_path / 'config'))
     monkeypatch.setenv('BACKUP_DEST', str(allowed))
+    # Shares and downloads are the operator's: turned on here (test_app checks them off).
+    monkeypatch.setenv('BACKUP_OPERATOR', '1')
     FakeShare.root_dir = share_root
     monkeypatch.setattr(storage, 'SmbStore', FakeShare)
     module = importlib.reload(importlib.import_module('app'))

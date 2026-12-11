@@ -12,6 +12,13 @@ Two things shape the design:
   it open. That avoids giving this service the Docker socket, which would make
   it root-equivalent on the host.
 
+* **Taking the lab's data away is the server's operator's, not an
+  administrator's.** An administrator manages accounts and sees no lab's work
+  (the portal's rule), so the console lets them run, check and restore
+  backups, but not download an archive or send backups somewhere else - each
+  would hand them every lab's data. Whoever runs the server, who reaches the
+  data from its shell anyway, turns those on with BACKUP_OPERATOR=1 in .env.
+
 * **It is an administrative interface**, so everything behind the login can
   overwrite lab data. Sign-in reuses the Sequence Editor's admin accounts rather
   than introducing another password, and every path that comes from the browser
@@ -248,6 +255,23 @@ def follow_suite_sign_in():
             session['visitor'] = username
 
 
+# Downloading an archive and choosing where backups go: off unless the server's
+# operator turns them on in .env (see the docstring).
+OPERATOR = os.environ.get('BACKUP_OPERATOR', '').strip().lower() in ('1', 'true', 'yes')
+OPERATOR_ONLY = ('Downloading backups and changing where they go are turned off: they would give every lab\'s '
+                 'data to whoever does it. The server\'s operator turns them on with BACKUP_OPERATOR=1 in .env.')
+
+
+def require_operator(fn):
+    """An administrator, on a server whose operator turned on BACKUP_OPERATOR."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not OPERATOR:
+            return jsonify({'error': OPERATOR_ONLY}), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
+
 def require_admin(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -354,6 +378,8 @@ def status():
         'archive_count': len(archives),
         'newest': archives[0] if archives else None,
         'databases': {name: path.exists() for name, path in DATABASES.items()},
+        # Download and destination changes (BACKUP_OPERATOR in .env).
+        'operator': OPERATOR,
     })
 
 
@@ -372,6 +398,8 @@ def archives():
 def update_settings():
     data = request.get_json(silent=True) or {}
     settings = load_settings()
+    if 'destination' in data and not OPERATOR and str(data['destination']) != str(settings.get('destination')):
+        return jsonify({'error': OPERATOR_ONLY}), 403
     try:
         if 'destination' in data:
             settings['destination'] = str(validate_destination(data['destination']))
@@ -405,6 +433,15 @@ def prepare_destination():
         dest = validate_destination(data.get('destination') or str(destination()))
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
+    # Marking the folder backups already go to (a new server's, say) is anyone's here;
+    # sending them somewhere else is the operator's.
+    if not OPERATOR:
+        try:
+            current = validate_destination(str(destination()))
+        except ValueError:
+            current = None
+        if dest != current:
+            return jsonify({'error': OPERATOR_ONLY}), 403
     try:
         dest.mkdir(parents=True, exist_ok=True)
         probe = dest / '.write-test'
@@ -438,6 +475,7 @@ def _share_from(data: dict):
 
 @app.route('/api/destination/share/test', methods=['POST'])
 @require_admin
+@require_operator
 def test_share():
     """Try a network share without changing anything."""
     try:
@@ -460,6 +498,7 @@ def test_share():
 
 @app.route('/api/destination/share', methods=['POST'])
 @require_admin
+@require_operator
 def use_share():
     """
     Back up to a folder on a network share from now on.
@@ -578,6 +617,7 @@ def run_backup():
 
 @app.route('/api/archives/<name>/download')
 @require_admin
+@require_operator
 def download(name):
     try:
         check_archive_name(name)

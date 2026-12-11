@@ -127,6 +127,28 @@ CREATE TABLE IF NOT EXISTS signin_failures (
     at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS signin_failures_by ON signin_failures (username, address, at);
+-- A password someone else chose for this person (an administrator's reset, or the
+-- account a lab admin or administrator made for them): it signs them in once, to
+-- choose their own, and nothing else opens until they have (portal.py, must_change).
+CREATE TABLE IF NOT EXISTS password_set_by_other (
+    username TEXT PRIMARY KEY,
+    set_by TEXT NOT NULL,
+    set_at TEXT NOT NULL
+);
+-- Who changed whose access, and when: passwords set, accounts made and removed,
+-- labs joined and left, roles and administrators changed. Kept for good; the people
+-- concerned and the lab admins of the labs concerned can read it (access_log()).
+-- No lab data is recorded here, only who did what to which account.
+CREATE TABLE IF NOT EXISTS access_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT,
+    lab_id TEXT,
+    detail TEXT
+);
+CREATE INDEX IF NOT EXISTS access_log_target ON access_log (target, at);
 """
 
 
@@ -708,6 +730,7 @@ def _sync(conn, username: str) -> None:
                          (username,)).fetchone()
     if first is None:
         conn.execute('DELETE FROM members WHERE username = ?', (username,))
+        conn.execute('DELETE FROM password_set_by_other WHERE username = ?', (username,))
         return
     conn.execute('INSERT INTO members (username, lab_id, role, lab_admin) VALUES (?, ?, ?, ?) '
                  'ON CONFLICT(username) DO UPDATE SET lab_id = excluded.lab_id, role = excluded.role, '
@@ -936,3 +959,63 @@ def forget(username: str) -> None:
         conn.execute('DELETE FROM archived WHERE username = ?', (username,))
         conn.execute('DELETE FROM lab_members WHERE username = ?', (username,))
         conn.execute('DELETE FROM members WHERE username = ?', (username,))
+
+
+# ---------------------------------------------------------------------------
+# Passwords chosen by someone else, and the log of who changed whose access
+# ---------------------------------------------------------------------------
+
+def _now() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def mark_password_set_by_other(username: str, by: str) -> None:
+    """Their password was chosen by `by`: it signs them in once, to choose their own."""
+    with connect() as conn:
+        conn.execute('INSERT OR REPLACE INTO password_set_by_other (username, set_by, set_at) VALUES (?, ?, ?)',
+                     (username, by, _now()))
+
+
+def password_set_by_other(username: str) -> Optional[dict]:
+    """{'set_by', 'set_at'} while their password is one someone else chose, else None."""
+    with connect() as conn:
+        row = conn.execute('SELECT set_by, set_at FROM password_set_by_other WHERE username = ?',
+                           (username,)).fetchone()
+    return dict(row) if row else None
+
+
+def clear_password_set_by_other(username: str) -> None:
+    with connect() as conn:
+        conn.execute('DELETE FROM password_set_by_other WHERE username = ?', (username,))
+
+
+def log_access(actor: str, action: str, target: Optional[str] = None, lab_id: Optional[str] = None,
+               detail: str = '') -> None:
+    """One change to someone's access (see the access_log table)."""
+    with connect() as conn:
+        conn.execute('INSERT INTO access_log (at, actor, action, target, lab_id, detail) VALUES (?, ?, ?, ?, ?, ?)',
+                     (_now(), actor, action, target, lab_id or None, detail or ''))
+
+
+def access_log(targets: Optional[set] = None, lab_ids: Optional[set] = None, limit: int = 300) -> List[dict]:
+    """
+    The newest entries first: all of them (targets and lab_ids None), or those about
+    one of `targets` or in one of `lab_ids`.
+    """
+    query, args = 'SELECT a.*, labs.name AS lab FROM access_log a LEFT JOIN labs ON labs.id = a.lab_id', []
+    if targets is not None or lab_ids is not None:
+        targets, lab_ids = sorted(targets or ()), sorted(lab_ids or ())
+        parts = []
+        if targets:
+            parts.append(f"a.target IN ({','.join('?' * len(targets))})")
+            args += targets
+        if lab_ids:
+            parts.append(f"a.lab_id IN ({','.join('?' * len(lab_ids))})")
+            args += lab_ids
+        if not parts:
+            return []
+        query += ' WHERE ' + ' OR '.join(parts)
+    query += ' ORDER BY a.id DESC LIMIT ?'
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(query, args + [limit])]

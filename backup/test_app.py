@@ -231,3 +231,30 @@ def test_every_tool_database_can_be_restored(console):
     assert copied, 'no databases found in backup.sh'
     for path in copied:
         assert Path(path).name in module.DATABASES, f'{path} is backed up but cannot be restored'
+
+
+def test_without_the_operator_setting_an_administrator_cannot_take_the_data_away(suite_console, tmp_path):
+    """Downloading an archive, or sending backups elsewhere, would hand them every lab's data."""
+    boss = {'X-Suite-User': 'boss'}
+    assert suite_console.get('/api/status', headers=boss).get_json()['operator'] is False
+    r = suite_console.get('/api/archives/lab-suite-2026-10-09_020000.tar.gz/download', headers=boss)
+    assert r.status_code == 403 and 'BACKUP_OPERATOR' in r.get_json()['error']
+    elsewhere = str(tmp_path / 'mnt' / 'elsewhere')
+    assert suite_console.post('/api/destination/prepare', json={'destination': elsewhere},
+                              headers=boss).status_code == 403
+    assert suite_console.post('/api/settings', json={'destination': elsewhere}, headers=boss).status_code == 403
+    assert suite_console.post('/api/destination/share', json={'path': '//nas/lab'}, headers=boss).status_code == 403
+    assert suite_console.post('/api/destination/share/test', json={'path': '//nas/lab'},
+                              headers=boss).status_code == 403
+    # Marking the folder backups already go to, and the schedule, stay theirs.
+    assert suite_console.post('/api/destination/prepare', json={}, headers=boss).status_code == 200
+    assert suite_console.post('/api/settings', json={'hour': 3}, headers=boss).status_code == 200
+
+
+def test_the_operator_setting_turns_them_on(suite_console, monkeypatch, tmp_path):
+    import app as console_app
+    monkeypatch.setattr(console_app, 'OPERATOR', True)
+    boss = {'X-Suite-User': 'boss'}
+    elsewhere = str(tmp_path / 'mnt' / 'elsewhere')
+    assert suite_console.post('/api/destination/prepare', json={'destination': elsewhere},
+                              headers=boss).status_code == 200

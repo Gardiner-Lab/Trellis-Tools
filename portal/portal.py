@@ -26,6 +26,15 @@ Three things shape the design:
   and a restart signs nobody out. Every check still looks the account up, so a
   deleted account or a changed password ends its sessions at the next request.
 
+* **An administrator manages accounts and access, not data.** They make
+  and remove accounts, set passwords, make labs and say who is in them; they
+  see no lab's work for being an administrator, in any tool, and the report of
+  someone's work is for their labs' leads and lab admins. A password they (or
+  anyone else) choose for someone signs that person in once, to choose their
+  own, and every such change is kept in an access log that the people
+  concerned and their lab admins can read. An administrator does not add
+  themselves to a lab that has people in it: its lab admin does.
+
 * **Nothing is visible before signing in.** The check refuses anonymous
   visitors everywhere except this service's own pages (sign in, register) and
   the tools' health checks, so the landing page and every tool, present or
@@ -58,6 +67,9 @@ APP_VERSION = '2.79.0'
 # signs in with it is asked to choose a new password, and until they do the
 # only thing open to them is that (see must_change below).
 MOCLO_DEFAULT_PASSWORD = 'admin123'
+
+# How roles are named in the access log.
+ROLE_LABELS = {'admin': 'administrator', 'lab_admin': 'lab admin', 'lab_lead': 'lab lead', 'member': 'member'}
 
 # Where people land after signing in, when the page they came from is unknown.
 HOME = os.environ.get('SUITE_HOME_URL', '/')
@@ -96,7 +108,10 @@ def password_stamp(password_hash: str) -> str:
 
 
 def must_change() -> bool:
-    """Signed in with the published default password, and not yet chosen a new one."""
+    """
+    Signed in with the published default password, or one someone else chose for
+    them (labs.password_set_by_other), and not yet chosen a new one.
+    """
     return bool(session.get('must_change'))
 
 
@@ -301,7 +316,11 @@ def session_status():
         user = {'username': account['username'], 'display_name': labs.display_name(account['username']),
                 'is_admin': account['is_admin'],
                 'role': role_of(account), 'lab': mine[0]['lab'] if mine else None,
+                # Their role in their labs alone: what counts inside the tools.
+                'lab_role': lab_role_of(account),
                 'labs': [{'lab': m['lab'], 'role': m['role']} for m in mine], 'must_change': must_change(),
+                # Why they must: a password someone else chose ({'set_by', 'set_at'}), else the default.
+                'password_set_by': labs.password_set_by_other(account['username']) if must_change() else None,
                 'teaching': account['username'] in labs.teaching_accounts()}
     return jsonify({'authenticated': account is not None, 'user': user,
                     'registration_open': labs.registration_open(), 'version': APP_VERSION,
@@ -342,8 +361,10 @@ def login():
         return jsonify({'error': 'This account is archived: its work is kept for the lab, but it no longer signs in. '
                                  'Ask your lab admin or an administrator if you need it back.'}), 403
     start_session(account)
-    if password == MOCLO_DEFAULT_PASSWORD:
-        # The published default: let them in only to choose a new password.
+    if password == MOCLO_DEFAULT_PASSWORD or (labs.password_set_by_other(account['username'])
+                                              and account['username'] not in labs.teaching_accounts()):
+        # The published default, or a password someone else chose (and so knows):
+        # let them in only to choose their own.
         session['must_change'] = True
         return jsonify({'authenticated': True, 'username': account['username'], 'must_change': True,
                         'next': f'{PREFIX}/#account'})
@@ -472,10 +493,16 @@ def change_password():
     new = str(data.get('new') or '')
     if new == MOCLO_DEFAULT_PASSWORD:
         return jsonify({'error': 'That is the published default password; choose one of your own'}), 400
+    chosen_by = labs.password_set_by_other(account['username'])
+    if chosen_by and directory.check_password(account, new):
+        return jsonify({'error': f"{chosen_by['set_by']} chose that password; choose one of your own"}), 400
     try:
         start_session(directory.set_password(account['username'], new))
     except (ValueError, LookupError) as exc:
         return jsonify({'error': str(exc)}), 400
+    if chosen_by:
+        labs.clear_password_set_by_other(account['username'])
+        labs.log_access(account['username'], 'chose own password', account['username'])
     return jsonify({'ok': True})
 
 
@@ -630,7 +657,8 @@ def overview(account, role):
                        'lab_id': first.get('lab_id'), 'lab': first.get('lab'),
                        'labs': [{'lab_id': m['lab_id'], 'lab': m['lab'], 'role': m['role']} for m in shown],
                        'archived': gone.get(person['username']),
-                       'can_archive': _may_archive(account, role, person) is None})
+                       'can_archive': _may_archive(account, role, person) is None,
+                       'can_see_work': _may_see_work(account, person) is None})
     return jsonify({
         'me': {'username': account['username'], 'role': role},
         'can_manage': role == 'admin',
@@ -790,6 +818,9 @@ def create_user(account):
         labs.set_lab(created['username'], lab_id)
     if role in ('lab_admin', 'lab_lead'):
         labs.set_role(created['username'], role, lab_id)
+    _password_chosen_for(created['username'], account['username'])
+    labs.log_access(account['username'], 'made the account', created['username'], lab_id or None,
+                    ROLE_LABELS.get(role, role))
     return jsonify({'ok': True, 'username': created['username']}), 201
 
 
@@ -808,6 +839,7 @@ def delete_user(account, username):
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     labs.forget(target['username'])
+    labs.log_access(account['username'], 'removed the account', target['username'])
     return jsonify({'ok': True})
 
 
@@ -827,6 +859,8 @@ def set_user_password(account, username):
         directory.set_password(target['username'], password)
     except (ValueError, LookupError) as exc:
         return jsonify({'error': str(exc)}), 400
+    _password_chosen_for(target['username'], account['username'])
+    labs.log_access(account['username'], 'set a new password', target['username'])
     return jsonify({'ok': True})
 
 
@@ -836,10 +870,16 @@ def set_user_lab(account, username):
     target, missing = _target_or_404(username)
     if missing:
         return missing
+    lab_id = str((json_body() or {}).get('lab_id') or '')
+    refused = _joining_self(account, target, lab_id)
+    if refused:
+        return refused
     try:
-        labs.set_lab(target['username'], str((json_body() or {}).get('lab_id') or ''))
+        labs.set_lab(target['username'], lab_id)
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
+    labs.log_access(account['username'], 'set the lab' if lab_id else 'took out of every lab',
+                    target['username'], lab_id or None)
     return jsonify({'ok': True})
 
 
@@ -862,6 +902,7 @@ def set_user_role(account, username):
             labs.set_role(target['username'], 'member')
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
+    labs.log_access(account['username'], 'set the role', target['username'], detail=ROLE_LABELS.get(role, role))
     return jsonify({'ok': True})
 
 
@@ -874,10 +915,13 @@ def set_user_admin(account, username):
         return missing
     if target['username'] == account['username']:
         return jsonify({'error': 'You cannot change your own role'}), 400
+    made = bool((json_body() or {}).get('admin'))
     try:
-        directory.set_admin(target['username'], bool((json_body() or {}).get('admin')))
+        directory.set_admin(target['username'], made)
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
+    labs.log_access(account['username'], 'made an administrator' if made else 'no longer an administrator',
+                    target['username'])
     return jsonify({'ok': True})
 
 
@@ -922,6 +966,9 @@ def add_member(account, role, lab_id):
         except ValueError as exc:
             return jsonify({'error': str(exc)}), 400
         labs.add(created['username'], lab_id, lab_role)
+        _password_chosen_for(created['username'], account['username'])
+        labs.log_access(account['username'], 'made the account', created['username'], lab_id,
+                        ROLE_LABELS.get(lab_role, lab_role))
         return jsonify({'ok': True, 'username': created['username'], 'created': True}), 201
     target = directory.find(username)
     if target is None:
@@ -930,22 +977,90 @@ def add_member(account, role, lab_id):
         return jsonify({'error': 'Only an administrator adds an administrator to a lab'}), 400
     if labs.role_in(target['username'], lab_id) is not None:
         return jsonify({'error': f"{target['username']} is in this lab already"}), 400
+    refused = _joining_self(account, target, lab_id)
+    if refused:
+        return refused
     labs.add(target['username'], lab_id, lab_role)
+    labs.log_access(account['username'], 'added to the lab', target['username'], lab_id,
+                    ROLE_LABELS.get(lab_role, lab_role))
     return jsonify({'ok': True, 'username': target['username'], 'created': False}), 201
 
 
 @app.route('/api/lab/<lab_id>/members/<username>', methods=['PUT'])
 @require_admin
 def set_member_role(account, lab_id, username):
-    """An administrator sets someone's role in one of their labs."""
+    """
+    An administrator sets someone's role in one of their labs; not their own,
+    which would open the lab's work to them (its lab admin does that).
+    """
     target, missing = _target_or_404(username)
     if missing:
         return missing
+    if target['username'] == account['username']:
+        return jsonify({'error': 'You cannot change your own role in a lab: its lab admin can'}), 403
+    lab_role = str((json_body() or {}).get('role') or '')
     try:
-        labs.set_role(target['username'], str((json_body() or {}).get('role') or ''), lab_id)
+        labs.set_role(target['username'], lab_role, lab_id)
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
+    labs.log_access(account['username'], 'set the role in the lab', target['username'], lab_id,
+                    ROLE_LABELS.get(lab_role, lab_role))
     return jsonify({'ok': True})
+
+
+def lab_role_of(account) -> str:
+    """Their highest role in any of their labs, being an administrator left out."""
+    return max((m['role'] for m in labs.labs_of(account['username'])), key=labs.RANK.get, default='member')
+
+
+def _may_see_work(account, target):
+    """
+    None if this person may read the report of the target's work, else the reason.
+    Judged by their roles in their labs alone: being an administrator opens no one's
+    work. Themselves; a lab admin, someone (not a lab admin) whose labs are all
+    theirs to run; a lab lead, a member of labs that are all ones they lead. And a
+    lab admin who has left, to a lab admin of a lab they were lab admin of, so their
+    work stays reachable by their own lab.
+    """
+    if target['username'] == account['username']:
+        return None
+    theirs = labs.labs_of(target['username'])
+    if not theirs:
+        return 'Their work is in no lab: only they can see a report of it'
+    mine = {m['lab_id']: m['role'] for m in labs.labs_of(account['username'])}
+    run = {lab for lab, r in mine.items() if r == 'lab_admin'}
+    led = {lab for lab, r in mine.items() if labs.RANK[r] >= labs.RANK['lab_lead']}
+    if any(m['role'] == 'lab_admin' for m in theirs):
+        if target['username'] in labs.archived() and any(
+                m['role'] == 'lab_admin' and m['lab_id'] in run for m in theirs):
+            return None
+        return "A lab admin's work is theirs: their lab sees it once they have left"
+    if all(m['lab_id'] in run for m in theirs):
+        return None
+    if all(m['lab_id'] in led for m in theirs) and all(m['role'] == 'member' for m in theirs):
+        return None
+    return 'Only the lab admin or lab lead of every lab they are in sees the work of someone'
+
+
+def _password_chosen_for(username: str, by: str) -> None:
+    """A password `by` chose for them: it signs them in once, to choose their own."""
+    if username not in labs.teaching_accounts():
+        labs.mark_password_set_by_other(username, by)
+
+
+def _joining_self(account, target, lab_id):
+    """
+    An administrator putting themselves in a lab: only one nobody is in yet (a new
+    lab, say), since a lab's work opens to its members. Into a lab with people in
+    it, its lab admin adds them. None when allowed, else the refusal.
+    """
+    if target['username'] != account['username'] or not lab_id:
+        return None
+    if labs.role_in(account['username'], lab_id) == 'lab_admin':
+        return None
+    if any(lab_id in {m['lab_id'] for m in theirs} for theirs in labs.all_lab_members().values()):
+        return jsonify({'error': "You cannot add yourself to a lab that has people in it: its lab admin can"}), 403
+    return None
 
 
 def _may_archive(account, role, target):
@@ -998,6 +1113,8 @@ def archive_person(account, role, username):
     if refused:
         return jsonify({'error': refused}), 403
     report = None
+    labs.log_access(account['username'], 'archived' if request.method == 'POST' else 'brought back',
+                    target['username'])
     if request.method == 'POST':
         labs.archive(target['username'], account['username'])
         # A record of their work as it stands the day they leave, kept with the suite's data.
@@ -1015,15 +1132,16 @@ def archive_person(account, role, username):
 def work_report(account, role, username):
     """
     Everything they made or own in every tool, as a page to read or print (or, with
-    ?format=csv, a spreadsheet), for whoever may archive them. ?copy= opens the copy
+    ?format=csv, a spreadsheet), for their labs' lab admins and leads (_may_see_work);
+    not for an administrator as such. ?copy= opens the copy
     kept when they were archived instead of the report as it is now; ?copies=1 lists those.
     """
     target, missing = _target_or_404(username)
     if missing:
         return missing
-    refused = _may_archive(account, role, target)
-    if refused and refused != 'You cannot archive yourself':
-        return jsonify({'error': refused.replace('archives', 'sees the work of')}), 403
+    refused = _may_see_work(account, target)
+    if refused:
+        return jsonify({'error': refused}), 403
     fmt = 'csv' if request.args.get('format') == 'csv' else 'html'
     if request.args.get('copies'):
         return jsonify({'copies': activity.copies(labs.db_path(), target['username'])})
@@ -1045,6 +1163,32 @@ def work_report(account, role, username):
         res.headers['Content-Type'] = 'text/html; charset=utf-8'
     res.headers['Cache-Control'] = 'no-store'
     return res
+
+
+@app.route('/api/access-log')
+def access_log():
+    """
+    Who changed whose access: an administrator, all of it (it holds no lab data);
+    a lab admin, what concerns their labs and the people in them; anyone else, what
+    concerns them.
+    """
+    account = signed_in_account()
+    if account is None:
+        return jsonify({'error': 'Sign in first'}), 401
+    if must_change():
+        return jsonify({'error': 'Choose a new password first, under My account'}), 403
+    if account['is_admin']:
+        entries = labs.access_log()
+    else:
+        run = {m['lab_id'] for m in labs.labs_of(account['username']) if m['role'] == 'lab_admin'}
+        people = {account['username']} | {u for u, theirs in labs.all_lab_members().items()
+                                          if any(m['lab_id'] in run for m in theirs)}
+        entries = labs.access_log(targets=people, lab_ids=run)
+    names = labs.display_names()
+    for e in entries:
+        e['actor_name'] = names.get(e['actor'])
+        e['target_name'] = names.get(e['target'])
+    return jsonify({'entries': entries})
 
 
 @app.route('/api/lab/<lab_id>/members/<username>', methods=['DELETE'])
@@ -1069,6 +1213,7 @@ def remove_member(account, role, lab_id, username):
     if role != 'admin' and (target['is_admin'] or there == 'lab_admin'):
         return jsonify({'error': 'Only an administrator can take an administrator or a lab admin out of a lab'}), 403
     labs.remove(target['username'], lab_id)
+    labs.log_access(account['username'], 'took out of the lab', target['username'], lab_id)
     return jsonify({'ok': True})
 
 

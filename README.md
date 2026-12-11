@@ -215,6 +215,33 @@ All of this is kept in `suite.db` (the `suite-data` volume), which the tools
 read: the Sequence Editor takes each person's lab and lab-lead role from it.
 Administrator status stays in the account directory, where MoClo reads it too.
 
+### What an administrator may do
+
+An administrator manages accounts and access: they make and remove accounts,
+set passwords, make labs and chair groups, and say who is in which lab. They do
+**not** see any lab's work for being an administrator, in any tool: not
+notebooks, sequences, parts, stocks, seeds, genomes, bookings or maps, and not
+the report of someone's work (that is for their labs' leads and lab admins).
+Inside the tools an administrator is an ordinary account, with the role they
+have in each lab they are actually in; settings that used to be theirs in a
+tool (the MoClo library, gel ladders, suite reference genomes, rooms, floor
+plans) are a lab admin's.
+
+Three things keep it that way:
+
+- A password someone else chose - an administrator's reset, or an account a lab
+  admin or administrator made - signs its owner in **once**, to choose their
+  own; nothing else opens until they have.
+- An administrator does not add themselves to a lab that has people in it, or
+  raise their own role in one: its lab admin does.
+- Every change to anyone's access is kept in the **Access log** tab: the people
+  concerned see what concerns them, a lab admin what concerns their labs, an
+  administrator all of it. It holds no lab data.
+
+Downloading a backup, or sending backups somewhere else, would hand over every
+lab's data, so the backup console leaves both off unless the server's operator
+sets `BACKUP_OPERATOR=1` in `.env` (see Backups).
+
 ### The dashboard
 
 Every control for every tool is on one dashboard, at `/account/` (linked from
@@ -228,15 +255,19 @@ and Admin pages, and the backup console, send people there.
 | My jobs: your own analyses and uploads, with progress bars (each member sees only theirs) | everyone | the Genome Browser |
 | Labs: codes, and a lead's own members | administrators, lab leads | the suite |
 | Accounts: add, remove, set a password, lab and role | administrators | the suite |
-| MoClo library: parts, cassettes, backbones, plasmids | administrators | MoClo |
+| Access log: who changed whose access | administrators, lab admins | the suite |
+| MoClo library: parts, backbones, plasmids of their labs | lab admins | MoClo |
 | Backups | administrators | the backup console |
+
+A tool's own tabs go by the person's role in their labs: an administrator sees
+them only where they are lab lead or lab admin.
 
 The suite's own tabs are built in. A tool adds tabs by listing them in a
 `suite-manifest.json`, named by its entry in `landing/tools.json` (`"manifest"`):
 
 ```json
 { "tabs": [ { "id": "moclo-library", "title": "MoClo library", "icon": "🧬",
-              "section": "admin", "roles": ["admin"],
+              "section": "admin", "roles": ["lab_admin"],
               "src": "/admin?embed=1&tab=parts" } ] }
 ```
 
@@ -333,14 +364,17 @@ checksummed, with daily/weekly/monthly retention.
 
 Most of it is done from the **backup console**, reachable from the landing page
 or at `/backup/`: choose where backups go, run one now, download or upload an
-archive, and restore. Only administrators get in.
+archive, and restore. Only administrators get in. Downloading an archive and
+changing where backups go are off unless `BACKUP_OPERATOR=1` is set in `.env`:
+either would hand every lab's data to whoever does it. Turn it on for a move or
+a new backup drive, and off again afterwards.
 
 To back up to a Windows file server or NAS, choose **Network drive** there and
 give the share's path, a username and a password. The share is reached directly
 over SMB, so nothing needs mounting on the server and nothing is kept inside
 Docker.
 
-Moving to a new machine is download-then-upload: take a backup, download the
+Moving to a new machine is download-then-upload (with `BACKUP_OPERATOR=1`): take a backup, download the
 archive, install the stack elsewhere, upload it in that console and restore.
 
 ```bash
