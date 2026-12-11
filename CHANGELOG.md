@@ -22,6 +22,9 @@ and the project uses [semantic versioning](https://semver.org/).
 - The backup console no longer downloads archives or changes where backups go
   unless the server's operator sets `BACKUP_OPERATOR=1` in `.env`.
 - A tool's tabs on the dashboard follow your role in your labs.
+- **A lab admin runs their own lab:** they give it a new registration code or
+  close it to new members, and set the role of its members and lab leads
+  (member, lab lead, lab admin), as well as adding people and taking them out.
 
 ### Added
 - **Access log** tab: who set whose password, made or removed an account, or

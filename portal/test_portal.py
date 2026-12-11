@@ -659,10 +659,13 @@ def test_a_lab_admin_adds_people_to_their_lab_and_takes_them_out(portal):
     # Only labs they are lab admin of; nothing an administrator alone does.
     assert client.post(f"/api/lab/{other['id']}/members", json={'username': 'gina'}).status_code == 403
     assert client.delete(f"/api/lab/{other['id']}/members/fred").status_code == 403
-    assert client.put(f"{members}/gina", json={'role': 'lab_lead'}).status_code == 403
+    # Roles in their own lab are theirs to set now (test_a_lab_admin_runs_their_own_lab).
+    assert client.put(f"{members}/gina", json={'role': 'lab_lead'}).status_code == 200
     assert client.put('/api/admin/users/gina/role', json={'role': 'lab_lead'}).status_code == 403
     assert client.delete('/api/admin/users/gina').status_code == 403
-    assert client.post(f"/api/admin/labs/{lab['id']}/code").status_code == 403
+    # Their own lab's code is theirs too; another lab's is not.
+    assert client.post(f"/api/admin/labs/{lab['id']}/code").status_code == 200
+    assert client.post(f"/api/admin/labs/{other['id']}/code").status_code == 403
 
 
 def test_a_lab_lead_does_not_add_or_remove_people(portal):
@@ -1346,3 +1349,31 @@ def test_an_administrator_does_not_add_themselves_to_a_lab_with_people_in_it(por
     assert client.put(f"/api/lab/{empty['id']}/members/boss", json={'role': 'lab_admin'}).status_code == 403
     # Once in a lab, their lab role is what the tools go by.
     assert client.get('/api/session').get_json()['user']['lab_role'] == 'member'
+
+
+def test_a_lab_admin_runs_their_own_lab(portal):
+    """Its registration code, and its people's roles there: its lab admin's, not only an administrator's."""
+    module, _, _ = portal
+    lab, other = leavers(module)
+    alice = module.app.test_client()
+    sign_in(alice, 'alice', 'alice-password')
+    old = gardiner(module)['registration_code']
+    assert alice.post(f"/api/admin/labs/{lab['id']}/code").status_code == 200
+    assert module.labs.get(lab['id'])['registration_code'] not in (None, old)
+    assert alice.delete(f"/api/admin/labs/{lab['id']}/code").status_code == 200
+    assert module.labs.get(lab['id'])['registration_code'] is None
+    assert alice.post(f"/api/admin/labs/{other['id']}/code").status_code == 403
+    # Roles in their lab: members and lab leads, up to lab admin; not their own, not another lab.
+    assert alice.put(f"/api/lab/{lab['id']}/members/dave", json={'role': 'lab_lead'}).status_code == 200
+    assert module.labs.role_in('dave', lab['id']) == 'lab_lead'
+    assert alice.put(f"/api/lab/{lab['id']}/members/erin", json={'role': 'lab_admin'}).status_code == 200
+    assert alice.put(f"/api/lab/{lab['id']}/members/erin", json={'role': 'member'}).status_code == 403
+    assert alice.put(f"/api/lab/{lab['id']}/members/alice", json={'role': 'member'}).status_code == 403
+    assert alice.put(f"/api/lab/{other['id']}/members/fred", json={'role': 'lab_lead'}).status_code == 403
+    overview = alice.get('/api/admin/overview').get_json()
+    assert [l['runs'] for l in overview['labs'] if l['id'] == lab['id']] == [True]
+    # A lab lead does not.
+    dave = module.app.test_client()
+    sign_in(dave, 'dave', 'dave-password-1')
+    assert dave.post(f"/api/admin/labs/{lab['id']}/code").status_code == 403
+    assert dave.put(f"/api/lab/{lab['id']}/members/fred", json={'role': 'lab_lead'}).status_code == 403

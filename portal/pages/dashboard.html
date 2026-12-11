@@ -514,8 +514,8 @@ const labsTab = {
           ? 'Someone joining chooses their lab and gives that lab\'s code at /account/register; every lab has '
             + 'its own, and it works for every tool. A new code retires the old one at once; existing accounts '
             + 'are not affected. A closed lab takes nobody new.'
-          : 'Give new members of your lab this code so they can register at /account/register. Only an '
-            + 'administrator can change it.'),
+          : 'Give new members of your lab this code so they can register at /account/register. Its lab admin '
+            + 'can give it a new code (the old one stops working) or close it to new members.'),
         el('div', { class: 'table-scroll' }, el('table', {},
           el('thead', {}, el('tr', {}, el('th', {}, 'Lab'), el('th', { class: 'num' }, 'Members'),
             el('th', {}, 'Registration code'), el('th', {}, 'Chair group'), el('th', {}))),
@@ -600,7 +600,15 @@ function membersCard(data, lab, tab) {
         el('button', { class: 'btn small secondary', type: 'button', onclick: reset }, 'Keep')),
     }, 'Remove from lab') : '');
     reset();
-    return el('tr', {}, personCell(u, tab), el('td', {}, u.is_admin ? 'Administrator' : ROLE_NAMES[here(u).role]),
+    // Its lab admin sets the roles of its members and lab leads (not their own, nor another lab admin's).
+    const settable = manage && u.username !== data.me.username && here(u).role !== 'lab_admin';
+    const roleCell = settable
+      ? el('select', { class: 'chip-role', 'aria-label': `Role of ${u.username} in ${lab.name}`,
+                       onchange: (e) => act(api('PUT', `api/lab/${lab.id}/members/${encodeURIComponent(u.username)}`, { role: e.target.value }),
+                         `${u.username} is now ${ROLE_NAMES[e.target.value].toLowerCase()} in ${lab.name}.`, tab) },
+        data.lab_roles.map((r) => el('option', { value: r, selected: r === here(u).role }, ROLE_NAMES[r])))
+      : ROLE_NAMES[here(u).role] + (u.is_admin ? ' (administrator)' : '');
+    return el('tr', {}, personCell(u, tab), el('td', {}, roleCell),
       el('td', {}, euDate(u.created_at)), acting ? actions : null);
   };
   // A lab lead who does not run the lab still archives its members, and sees their reports.
@@ -629,17 +637,18 @@ function membersCard(data, lab, tab) {
       const username = $(id('user')).value.trim();
       const isNew = kind.value === 'new';
       act(api('POST', `api/lab/${lab.id}/members`, isNew ? { username, password: $(id('password')).value } : { username }),
-        isNew ? `Added ${username} to ${lab.name}. Give them their password; they can change it under My account.`
+        isNew ? `Added ${username} to ${lab.name}. Give them their password: it signs them in once, then they choose their own.`
               : `${username} is now in ${lab.name} too.`, tab);
     });
   }
   return el('div', { class: 'card' },
     el('h2', {}, `${lab.name}: members`),
     el('p', { class: 'hint' }, manage
-      ? 'As this lab\'s lab admin you add people to it and take them out, and, as its lead, you can open and change '
-        + 'its members\' plasmids and read their notebooks. Taking someone out of this lab keeps their account, their '
-        + 'own work and their other labs; only an administrator deletes accounts or changes roles.'
-      : 'As this lab\'s lead you can open and change its members\' plasmids, as an administrator can. When a member '
+      ? 'As this lab\'s lab admin you add people to it and take them out, set their role in it, give it a new '
+        + 'registration code, and look after its settings in every tool; as its lead, you can open and change its '
+        + 'members\' plasmids and read their notebooks. Taking someone out of this lab keeps their account, their '
+        + 'own work and their other labs; only an administrator deletes accounts or resets passwords.'
+      : 'As this lab\'s lead you can open and change its members\' plasmids. When a member '
         + 'leaves, archive them: their work stays for the lab, and Report shows everything they made, in every tool.'),
     el('div', { class: 'table-scroll' }, el('table', {},
       el('thead', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Role here'), el('th', {}, 'Joined'),
@@ -722,22 +731,25 @@ function labRow(lab, admin, tab, groups) {
     : null;
   const count = el('td', { class: 'num', title: lab.archived_members ? `And ${lab.archived_members} archived` : null },
     String(lab.members), lab.archived_members ? el('span', { class: 'sub' }, `+${lab.archived_members} archived`) : null);
+  const codeButtons = () => [
+    el('button', { class: 'btn small', type: 'button',
+                   onclick: () => act(api('POST', `api/admin/labs/${lab.id}/code`),
+                     `New code for ${lab.name}. The old one no longer works.`, tab) },
+      lab.code ? 'New code' : 'Open with a code'),
+    el('button', { class: 'btn small secondary', type: 'button', disabled: !lab.code,
+                   title: 'Remove the code, so nobody new can join this lab',
+                   onclick: () => act(api('DELETE', `api/admin/labs/${lab.id}/code`),
+                     `${lab.name} is closed to new members.`, tab) }, 'Close')];
   if (!admin) {
+    // Its lab admin changes the code and closes the lab, too.
     return el('tr', {}, el('td', {}, lab.name), count,
-      codeCell(lab), chairCell(lab, false, tab, groups), el('td', { class: 'actions' }, copy));
+      codeCell(lab), chairCell(lab, false, tab, groups),
+      el('td', { class: 'actions' }, copy, ...(lab.runs ? codeButtons() : [])));
   }
   const name = el('td', {}, el('strong', {}, lab.name), ' ',
     el('button', { class: 'btn small secondary', type: 'button', onclick: () => renameLab(lab, name, tab) }, 'Rename'));
   return el('tr', {}, name, count, codeCell(lab), chairCell(lab, true, tab, groups),
-    el('td', { class: 'actions' }, copy,
-      el('button', { class: 'btn small', type: 'button',
-                     onclick: () => act(api('POST', `api/admin/labs/${lab.id}/code`),
-                       `New code for ${lab.name}. The old one no longer works.`, tab) },
-        lab.code ? 'New code' : 'Open with a code'),
-      el('button', { class: 'btn small secondary', type: 'button', disabled: !lab.code,
-                     title: 'Remove the code, so nobody new can join this lab',
-                     onclick: () => act(api('DELETE', `api/admin/labs/${lab.id}/code`),
-                       `${lab.name} is closed to new members.`, tab) }, 'Close'),
+    el('td', { class: 'actions' }, copy, ...codeButtons(),
       el('button', { class: 'btn small secondary', type: 'button', disabled: lab.members > 0 || lab.archived_members > 0,
                      title: lab.members ? 'Only a lab without members can be removed'
                        : lab.archived_members ? 'It has archived people: it keeps their work for the lab' : 'Remove this lab',

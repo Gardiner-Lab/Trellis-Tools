@@ -666,7 +666,9 @@ def overview(account, role):
         'can_manage_members': bool(run),
         'manages': sorted(run),
         'codes_required': labs.code_required(),
-        'labs': [_lab_row(lab) for lab in labs.all_labs() if role == 'admin' or lab['id'] in led],
+        # runs: they are its lab admin (its code, who is in it, their roles there).
+        'labs': [dict(_lab_row(lab), runs=lab['id'] in run)
+                 for lab in labs.all_labs() if role == 'admin' or lab['id'] in led],
         # Chair groups, chosen by administrators: all of them for an administrator, else those of their labs.
         'chair_groups': [g for g in labs.chair_groups() if role == 'admin' or any(
             lab['chair_group_id'] == g['id'] for lab in labs.all_labs() if lab['id'] in led)],
@@ -770,24 +772,29 @@ def delete_chair_group(account, group_id):
 
 
 @app.route('/api/admin/labs/<lab_id>/code', methods=['POST'])
-@require_admin
-def new_lab_code(account, lab_id):
-    """A freshly generated code; the old one stops working at once."""
-    lab, missing = _lab_or_404(lab_id)
-    if missing:
-        return missing
+@require_lab_admin
+def new_lab_code(account, role, lab_id):
+    """
+    A freshly generated code; the old one stops working at once. The lab's own lab
+    admin, or an administrator.
+    """
+    refused = _may_manage_members(account, role, lab_id)
+    if refused:
+        return refused
     labs.new_code(lab_id, account['username'])
+    labs.log_access(account['username'], 'gave the lab a new registration code', lab_id=lab_id)
     return jsonify({'lab': _lab_row(labs.get(lab_id))})
 
 
 @app.route('/api/admin/labs/<lab_id>/code', methods=['DELETE'])
-@require_admin
-def close_lab(account, lab_id):
-    """No code: the lab takes nobody new until it is given one again."""
-    lab, missing = _lab_or_404(lab_id)
-    if missing:
-        return missing
+@require_lab_admin
+def close_lab(account, role, lab_id):
+    """No code: the lab takes nobody new until it is given one again. Its lab admin, or an administrator."""
+    refused = _may_manage_members(account, role, lab_id)
+    if refused:
+        return refused
     labs.close(lab_id, account['username'])
+    labs.log_access(account['username'], 'closed the lab to new members', lab_id=lab_id)
     return jsonify({'lab': _lab_row(labs.get(lab_id))})
 
 
@@ -987,17 +994,27 @@ def add_member(account, role, lab_id):
 
 
 @app.route('/api/lab/<lab_id>/members/<username>', methods=['PUT'])
-@require_admin
-def set_member_role(account, lab_id, username):
+@require_lab_admin
+def set_member_role(account, role, lab_id, username):
     """
-    An administrator sets someone's role in one of their labs; not their own,
-    which would open the lab's work to them (its lab admin does that).
+    Someone's role in a lab: member, lab lead or lab admin. The lab's own lab admin
+    (for its members and lab leads; another lab admin's role is an administrator's
+    to change), or an administrator. Nobody their own, which for an administrator
+    would open the lab's work to them.
     """
+    refused = _may_manage_members(account, role, lab_id)
+    if refused:
+        return refused
     target, missing = _target_or_404(username)
     if missing:
         return missing
     if target['username'] == account['username']:
-        return jsonify({'error': 'You cannot change your own role in a lab: its lab admin can'}), 403
+        return jsonify({'error': 'You cannot change your own role in a lab: another lab admin of it can'}), 403
+    there = labs.role_in(target['username'], lab_id)
+    if there is None:
+        return jsonify({'error': f"{target['username']} is not in this lab"}), 400
+    if role != 'admin' and there == 'lab_admin':
+        return jsonify({'error': "Only an administrator changes another lab admin's role"}), 403
     lab_role = str((json_body() or {}).get('role') or '')
     try:
         labs.set_role(target['username'], lab_role, lab_id)
