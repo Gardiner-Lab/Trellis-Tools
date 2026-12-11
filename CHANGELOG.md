@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- The Lab Notebook reads Lab Stocks' eLabJournal connection (its volume, mounted read-only), so a lab
+  connected there can import its eLab protocols into the notebook's library from Lab Notebook 0.44.0 on.
 
 ## [2.80.0] - 2026-12-11
 ### Changed

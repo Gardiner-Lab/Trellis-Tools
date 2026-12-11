@@ -211,6 +211,8 @@ services:
       - suite-data:/suite:ro
       # Bookings show on the day they are for.
       - booking-data:/booking:ro
+      # The lab's eLabJournal connection, made in Lab Stocks: protocols are imported with it.
+      - stocks-data:/stocks:ro
     environment:
       # Opens Word, PowerPoint and Excel attachments in the browser, as PDFs.
       - CONVERTER_URL=http://converter:3000
