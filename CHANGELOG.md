@@ -8,13 +8,16 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.80.0] - 2026-12-11
 ### Changed
 - **An administrator manages accounts and access, not the labs' work.** Being an
   administrator no longer opens anyone's notebook, sequences, parts, stocks, seeds,
   genomes, bookings or maps, in any tool, nor the report of someone's work, which
   is for their labs' leads and lab admins. Inside the tools an administrator has
   the role they hold in the labs they are in, like anyone else; the settings that
-  were theirs in a tool are a lab admin's. Pins the tool releases that do this.
+  were theirs in a tool are a lab admin's. Pins Lab Notebook 0.43.0, Lab Stocks 0.29.0,
+  Seed Bank 0.18.0, Sequence Editor 0.32.0, MoClo 1.27.0, Genome Browser 0.18.0,
+  Lab Booking 0.7.0 and Lab Map 0.5.0, which do this.
 - A password someone else chose for you (an administrator's reset, or the account
   a lab admin made for you) signs you in once, to choose your own.
 - An administrator no longer adds themselves to a lab that has people in it, or
