@@ -8,6 +8,15 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.87.0] - 2026-12-12
+### Changed
+- Pins Lab Notebook 0.48.0. **Charts work things out, in R:** repeats combined into their mean with SD or SE,
+  error bars from another column, a fitted straight line with its equation and R², and log axes. Repeats can
+  be told apart by a column, such as genotype, each value its own line. Each chart's R code and what it printed
+  is on a page of its own under its page, and For R downloads the table as a CSV and the code as chart.R, to
+  run in RStudio. SLOPE, INTERCEPT, RSQ and FORECAST work in tables. The notebook's image now includes R,
+  which makes it about 300 MB larger.
+
 ## [2.86.0] - 2026-12-12
 ### Changed
 - Pins Lab Map 0.6.0 and Genome Browser 0.19.0. **The suite's icons in place of typed symbols:** their buttons
