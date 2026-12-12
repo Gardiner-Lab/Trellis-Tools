@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [2.83.0] - 2026-12-12
+### Changed
+- Pins Lab Notebook 0.46.0. **The suite's icons in place of typed symbols:** every button and mark in the
+  notebook that showed a typed symbol (✕, ＋, ⤓, ★, ⋯ and the like) shows Trellis Tools' own drawn icon, and
+  its help page shows the same ones.
 ### Added
 - 33 more glyphs among the suite's icons, drawn as the others are: close, arrows and chevrons, star, grip, more,
   copy, move, check, undo and redo, play, stop and record, and tools for drawing on photos, among others. The Lab
