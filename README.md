@@ -288,6 +288,36 @@ set a cookie named `session` at path `/` and overwrite each other's login. The
 editor uses its own cookie name, scoped to its prefix, so the two logins
 coexist. Any further Flask tool added here must do the same.
 
+## Importing into the Lab Notebook
+
+The [Lab Notebook](https://github.com/Gardiner-Lab/lab-notebook#importing) (0.44.0 and later) takes in
+notes from other programs, and protocols from eLabJournal. Its README has the details.
+
+**Notes from another program.** The notebook takes files you exported yourself. It never connects to the
+other program.
+1. Export the notes. For Apple Notes, use Markdown or HTML, for example with an app such as Exporter,
+   which keeps the folders. For Evernote, use File › Export Notes, which gives `.enex` files. For Obsidian,
+   Bear, Joplin and the like, use their Markdown export or the folder of notes.
+2. Open the page the notes should go under, and choose **⋯ › ⤒ Import notes here…**
+3. Choose a whole folder, or loose `.md`, `.html`, `.txt` or `.enex` files, or a `.zip`.
+
+Each note becomes a page and each folder a folder, with pictures, attachments and tables kept. Everything
+goes into one new folder, so deleting that folder undoes an import you don't want. One upload can be at
+most 128 MB.
+
+**Protocols from eLabJournal.**
+1. A lab admin connects the lab to eLabJournal once, in Lab Stocks (Connect to eLabJournal). The notebook
+   reads that connection from Lab Stocks' volume, which `docker-compose.yml` mounts into it read-only, so
+   there is nothing to set up in the notebook.
+2. In the notebook's protocol library, open any protocol or folder and choose
+   **⋯ › ⤒ Import protocols from eLabJournal…**
+3. Tick the protocols you want, up to 150 at a time, and click **Import**.
+
+Each protocol goes into the lab's library under **eLabJournal › its eLab category**, as a one-off copy
+that is not kept in step with eLab. Ticking one already imported updates that copy, and its history keeps
+the earlier version. The notebook only reads from eLab and never writes to it. Any member of a lab can
+import into its library.
+
 ## Adding a tool
 
 Three steps, no rebuild of the landing page:
