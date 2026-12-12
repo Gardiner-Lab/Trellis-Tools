@@ -8,6 +8,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.85.0] - 2026-12-12
+### Changed
+- Pins MoClo Library Tool 1.28.0 and Sequence Editor 0.33.0. **The suite's icons in place of typed symbols:**
+  their buttons and marks that showed ×, ✓, ★, ↗, ⤓, ✎ and the like show Trellis Tools' own drawn icons, as the
+  other tools' do now. Arrows for strand and reading direction, overhang notation and formulas stay text.
+
 ## [2.84.0] - 2026-12-12
 ### Changed
 - Pins Seed Bank 0.19.0, Lab Stocks 0.30.0 and Booking 0.8.0. **The suite's icons in place of typed symbols:**
