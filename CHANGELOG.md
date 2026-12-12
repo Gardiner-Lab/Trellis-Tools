@@ -7,9 +7,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [2.81.0] - 2026-12-12
 ### Changed
-- The Lab Notebook reads Lab Stocks' eLabJournal connection (its volume, mounted read-only), so a lab
-  connected there can import its eLab protocols into the notebook's library from Lab Notebook 0.44.0 on.
+- Pins Lab Notebook 0.44.0. **Protocols come over from eLabJournal:** "Import protocols from eLabJournal…" in
+  the protocol library lists the lab's eLab protocols to tick and import into its library, updating any
+  imported before. It uses the connection the lab already made in Lab Stocks, and only reads from eLab.
+  **Notes come over from other programs:** "Import notes here…" on a page takes Markdown, HTML, text and
+  Evernote exports (from Apple Notes, Obsidian, Bear, Joplin and the like), loose, zipped or as a whole
+  folder, with their folders, pictures and tables kept. The "Add:" bar under a page now adds straight after
+  the box being worked in.
+- The Lab Notebook reads Lab Stocks' eLabJournal connection (its volume, mounted read-only), for the import above.
 
 ## [2.80.0] - 2026-12-11
 ### Changed
