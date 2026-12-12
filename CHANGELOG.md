@@ -8,6 +8,18 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.82.0] - 2026-12-12
+### Changed
+- Pins Lab Notebook 0.45.1. **Charts of a table:** "Chart" under a table draws a line, scatter or bar chart
+  from its columns that changes with the table, saved as a PNG or an SVG and printed under the table in PDF
+  and Word exports. Each column's colour can be chosen, or a colour set taken: ColorBrewer's (distinct, light
+  to dark, or either side of a middle), sets of your own, or those shared in your lab, which everyone in it
+  can use and only their maker changes. The notebook keeps people's own sets in a new table of its database,
+  made when it starts; nothing to set up.
+### Added
+- A chart glyph among the suite's icons, drawn as the others are. The modules' copies of the icons were
+  brought up to date (`design/sync.sh`); they go out with each module's next release.
+
 ## [2.81.0] - 2026-12-12
 ### Changed
 - Pins Lab Notebook 0.44.0. **Protocols come over from eLabJournal:** "Import protocols from eLabJournal…" in
