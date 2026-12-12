@@ -8,6 +8,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.84.0] - 2026-12-12
+### Changed
+- Pins Seed Bank 0.19.0, Lab Stocks 0.30.0 and Booking 0.8.0. **The suite's icons in place of typed symbols:**
+  their buttons and marks that showed ＋, ✕, ✎, ✓, ↗ and the like show Trellis Tools' own drawn icons, as the
+  Lab Notebook's do, and their help pages show the same ones. What is printed on labels is unchanged.
+
 ## [2.83.0] - 2026-12-12
 ### Changed
 - Pins Lab Notebook 0.46.0. **The suite's icons in place of typed symbols:** every button and mark in the
