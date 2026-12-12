@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- 33 more glyphs among the suite's icons, drawn as the others are: close, arrows and chevrons, star, grip, more,
+  copy, move, check, undo and redo, play, stop and record, and tools for drawing on photos, among others. The Lab
+  Notebook uses them in place of typed symbols; `design/sync.sh` brings them to the other modules.
 
 ## [2.82.0] - 2026-12-12
 ### Changed
