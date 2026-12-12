@@ -8,6 +8,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.86.0] - 2026-12-12
+### Changed
+- Pins Lab Map 0.6.0 and Genome Browser 0.19.0. **The suite's icons in place of typed symbols:** their buttons
+  and marks (drawing a box, closing a panel, adding a map; adding genomes and tracks, the reference track's tick,
+  leaving a file out of an upload) show Trellis Tools' own drawn icons, as every other tool's now do.
+
 ## [2.85.0] - 2026-12-12
 ### Changed
 - Pins MoClo Library Tool 1.28.0 and Sequence Editor 0.33.0. **The suite's icons in place of typed symbols:**
