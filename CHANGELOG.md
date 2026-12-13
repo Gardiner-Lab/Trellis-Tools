@@ -8,6 +8,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.89.0] - 2026-12-13
+### Changed
+- Pins HPC Terminal 0.3.0, which has the keyboard shortcuts to move between the tools (Ctrl+Shift+1 to 9, and
+  Ctrl+Shift+0 for the front page), so they now work from every tool. `design/sync.sh` keeps it in step with the
+  suite's look and tool links, as it does the other tools.
+
 ## [2.88.0] - 2026-12-13
 ### Changed
 - Pins Lab Notebook 0.50.0, Sequence Editor 0.34.0, MoClo Library Tool 1.29.0, Seed Bank 0.20.0, Lab Stocks
