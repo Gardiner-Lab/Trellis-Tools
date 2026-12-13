@@ -7,12 +7,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [2.88.0] - 2026-12-13
+### Changed
+- Pins Lab Notebook 0.50.0, Sequence Editor 0.34.0, MoClo Library Tool 1.29.0, Seed Bank 0.20.0, Lab Stocks
+  0.31.0, Booking 0.9.0, Lab Map 0.7.0 and Genome Browser 0.20.0, each with the keyboard shortcuts below. The
+  notebook can **copy any block** (text, steps, a protocol, a gel photo) into another page, its photos coming
+  with it. The Sequence Editor shows **designed primer pairs as cards**, starts each design window as wide as the
+  longest primer allowed, and no longer shows "null" where an optional part is left out.
+
 ### Added
 - **Keyboard shortcuts to move between the tools**, for a macropad or the keyboard: Ctrl+Shift+1 to Ctrl+Shift+9
   open the tools in the order of the icons in the top bar, Ctrl+Shift+0 the suite's front page (Control+Shift on
   a Mac). They work on every tool's pages, the dashboard and the front page, also while typing; each icon's tip
-  shows its shortcut. The dashboard's top bar now has the tools' icons too. Each tool takes the new
-  `modules.js` in its next release.
+  shows its shortcut. The dashboard's top bar now has the tools' icons too. HPC Terminal
+  does not have them yet: the shortcuts lead to it, but not from it.
 
 ### Fixed
 - The dashboard's My account showed "[object HTMLHeadingElement],[object HTMLFormElement]" in place of the
