@@ -1471,6 +1471,12 @@ def trellis_css():
     return send_file(PAGES / 'trellis.css', mimetype='text/css', max_age=0)
 
 
+@app.route('/modules.js')
+def modules_js():
+    """The row of the suite's tools in the bar, and their keyboard shortcuts (design/modules.js)."""
+    return send_file(PAGES / 'modules.js', mimetype='text/javascript', max_age=0)
+
+
 @app.route('/trellis.svg')
 def icon():
     """Trellis Tools' icon (docs/icon/make_icon.py draws it), here so the sign-in page has it too."""

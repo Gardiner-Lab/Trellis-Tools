@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Keyboard shortcuts to move between the tools**, for a macropad or the keyboard: Ctrl+Shift+1 to Ctrl+Shift+9
+  open the tools in the order of the icons in the top bar, Ctrl+Shift+0 the suite's front page (Control+Shift on
+  a Mac). They work on every tool's pages, the dashboard and the front page, also while typing; each icon's tip
+  shows its shortcut. The dashboard's top bar now has the tools' icons too. Each tool takes the new
+  `modules.js` in its next release.
+
+### Fixed
+- The dashboard's My account showed "[object HTMLHeadingElement],[object HTMLFormElement]" in place of the
+  form to set the name you are shown by.
 
 ## [2.87.0] - 2026-12-12
 ### Changed

@@ -23,6 +23,7 @@
 <main class="wrap" id="panels"></main>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="modules.js" defer></script>
 <script>
 /*
  * The suite's one dashboard: everything you can see or change about your
@@ -68,7 +69,7 @@ function el(tag, attrs = {}, ...children) {
     else if (value === true) node.setAttribute(key, '');
     else node.setAttribute(key, value);
   }
-  for (const child of children.flat()) if (child != null) node.append(child);
+  for (const child of children.flat(Infinity)) if (child != null) node.append(child);
   return node;
 }
 

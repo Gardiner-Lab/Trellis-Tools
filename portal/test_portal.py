@@ -1013,6 +1013,14 @@ def test_a_lab_keeps_the_people_who_left(portal):
     assert 'dave' not in client.get('/api/admin/overview').get_json()['addable']
 
 
+
+def test_the_tool_links_and_their_shortcuts_are_served_to_the_dashboard(portal):
+    _, client, _ = portal
+    res = client.get('/modules.js')
+    assert res.status_code == 200 and res.mimetype == 'text/javascript'
+    assert b'Ctrl+Shift+' in res.data
+    assert b'src="modules.js"' in (Path(__file__).parent / 'pages' / 'dashboard.html').read_bytes()
+
 def test_the_icons_are_served_to_anyone(portal):
     _, client, _ = portal
     res = client.get('/trellis.svg')
