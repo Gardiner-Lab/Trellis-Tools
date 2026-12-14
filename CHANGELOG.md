@@ -8,6 +8,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.90.0] - 2026-12-14
+### Changed
+- Pins Lab Notebook 0.51.0, which can **mark up a PDF**: draw, highlight, point with arrows, frame and write on
+  an attached PDF, a page at a time. The marks are drawn into a copy of the PDF as shapes and text, so its own
+  text stays sharp and searchable; the copy keeps its marks to change later, and the original is kept as it was.
+
 ## [2.89.0] - 2026-12-13
 ### Changed
 - Pins HPC Terminal 0.3.0, which has the keyboard shortcuts to move between the tools (Ctrl+Shift+1 to 9, and
