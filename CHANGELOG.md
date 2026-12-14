@@ -8,6 +8,13 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.91.0] - 2026-12-14
+### Changed
+- Pins Seed Bank 0.21.0 and Lab Stocks 0.32.0, which can **mark up a PDF** as the lab notebook does: draw,
+  highlight, point with arrows, frame and write on a PDF attached to a record, a page at a time. The marks
+  are drawn into a copy of the PDF as shapes and text, so its own text stays sharp and searchable; the copy
+  keeps its marks to change later, and the original is kept as it was.
+
 ## [2.90.0] - 2026-12-14
 ### Changed
 - Pins Lab Notebook 0.51.0, which can **mark up a PDF**: draw, highlight, point with arrows, frame and write on
