@@ -8,6 +8,13 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.92.0] - 2026-12-14
+### Changed
+- Pins Lab Notebook 0.52.0, Seed Bank 0.22.0 and Lab Stocks 0.33.0, which open **LibreOffice and RTF
+  files** in the browser: an OpenDocument text, spreadsheet or presentation (.odt, .ods, .odp) or an RTF
+  file is shown as a PDF by the suite's converter, as Word, PowerPoint and Excel files are, instead of only
+  downloading. Ones attached before open too.
+
 ## [2.91.0] - 2026-12-14
 ### Changed
 - Pins Seed Bank 0.21.0 and Lab Stocks 0.32.0, which can **mark up a PDF** as the lab notebook does: draw,
