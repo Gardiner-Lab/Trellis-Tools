@@ -8,6 +8,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.93.0] - 2026-12-15
+### Changed
+- Pins Lab Notebook 0.53.0, with two fixes for **protocols on a page**: a relation to a protocol added under
+  + label now also puts the protocol on the page, as Add: Protocol… does, and Add something below this block,
+  beside a box inside a protocol on a page, now adds the new box inside the protocol instead of outside it.
+
 ## [2.92.0] - 2026-12-14
 ### Changed
 - Pins Lab Notebook 0.52.0, Seed Bank 0.22.0 and Lab Stocks 0.33.0, which open **LibreOffice and RTF
