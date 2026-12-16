@@ -8,6 +8,16 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.94.0] - 2026-12-16
+### Changed
+- Pins MoClo Library Tool 1.30.0, which fixes the **reaction calculator for dummies and end-linkers**: they
+  were dosed on the 23 bp or 34 bp piece the enzyme releases instead of the whole plasmid you pipette, so a
+  reaction got about a hundred and ninetieth of the DNA it needed and the mix came out as volumes too small
+  to pipette. The fillers now carry their real sizes, measured from the Addgene sequences of the MoClo
+  toolkit, and libraries that already hold them have those sizes written in on startup. Where a part's
+  plasmid size is not on record the calculator says so and asks rather than filling in a guess, and plasmids
+  assembled before the fix are sized again when they are read.
+
 ## [2.93.0] - 2026-12-15
 ### Changed
 - Pins Lab Notebook 0.53.0, with two fixes for **protocols on a page**: a relation to a protocol added under
