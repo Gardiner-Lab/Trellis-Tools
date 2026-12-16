@@ -8,6 +8,16 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.95.0] - 2026-12-16
+### Changed
+- Pins MoClo Library Tool 1.30.1, which fixes the **enzyme named in the assembly protocol**: a Level 2
+  build on the Plasmid Assembly page said *BsaI* and *Level 0 → Level 1* in the enzyme tile, the reagent
+  table and the notes beside them, when the reaction is a BpiI one. Every Level 2 assembly in every
+  library read that way, and the wrong enzyme was saved with the reaction, so re-opening it from the
+  dashboard set the calculator up at the wrong level too. The page now shows the enzyme and level the
+  server worked out from the backbone, matching the plasmid's own page. Volumes and masses were right
+  before and are unchanged; a reaction saved before this fix still holds the old label.
+
 ## [2.94.0] - 2026-12-16
 ### Changed
 - Pins MoClo Library Tool 1.30.0, which fixes the **reaction calculator for dummies and end-linkers**: they
