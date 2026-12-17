@@ -388,9 +388,14 @@ A certificate from the university can be used instead. See
 
 ## Backups
 
-The stack backs itself up to a network drive every night: all three databases
-via SQLite's online backup, plus the stack's configuration, verified and
-checksummed, with daily/weekly/monthly retention.
+The stack backs itself up to a network drive every night: every tool's database
+(MoClo and its parts library, the Sequence Editor, labs and registration codes,
+Lab Notebook, Seed Bank, Lab Stocks, Booking, Lab Map, Genome Browser and HPC
+Terminal) via SQLite's online backup, the other files in MoClo's and the
+editor's volumes, plus the stack's configuration, verified and checksummed, with
+daily/weekly/monthly retention. The Genome Browser's sequence and track files
+are too large for the nightly archive and are not included; see
+[docs/BACKUP.md](docs/BACKUP.md).
 
 Most of it is done from the **backup console**, reachable from the landing page
 or at `/backup/`: choose where backups go, run one now, download or upload an
