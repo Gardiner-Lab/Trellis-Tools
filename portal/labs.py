@@ -34,6 +34,8 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from urllib.parse import urlsplit
 
+import identifiers
+
 # A lab admin is a lab lead who also adds people to the lab and takes them out.
 # Stored as a lab lead with members.lab_admin set, so every tool, which reads
 # only whether someone leads a lab, gives a lab admin all a lab lead has.
@@ -53,7 +55,7 @@ CREATE TABLE IF NOT EXISTS labs (
     code_updated_by TEXT,
     code_updated_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    -- and chair_group_id (see _LAB_ADDED)
+    -- and chair_group_id and ror (see _LAB_ADDED)
 );
 -- Labs that work together, and see each other's stocks: chosen by an administrator.
 CREATE TABLE IF NOT EXISTS chair_groups (
@@ -120,6 +122,18 @@ CREATE TABLE IF NOT EXISTS display_names (
     updated_by TEXT,
     updated_at TEXT NOT NULL
 );
+-- What the world outside knows someone by: their ORCID iD, as 0000-0002-1825-0097
+-- (https://orcid.org/ in front of it is their page). Typed in by themselves or an
+-- administrator and checked for its form only (identifiers.py), not by signing in
+-- at ORCID. No two accounts hold the same one. By username, spelled as the
+-- directory spells it; a row only while there is something to keep, so it folds
+-- into the accounts table when that moves here. The tools may read this table.
+CREATE TABLE IF NOT EXISTS people (
+    username TEXT PRIMARY KEY,
+    orcid TEXT UNIQUE,
+    set_by TEXT,
+    set_at TEXT NOT NULL
+);
 -- Wrong passwords, by account and address, for limiting guesses (portal.py).
 CREATE TABLE IF NOT EXISTS signin_failures (
     username TEXT NOT NULL,
@@ -157,8 +171,10 @@ _ADDED = [
     # A lab lead who may also add people to the lab and take them out of it.
     ('lab_admin', 'INTEGER NOT NULL DEFAULT 0'),
 ]
-# And to labs: the chair group a lab is in, if any.
-_LAB_ADDED = [('chair_group_id', 'TEXT REFERENCES chair_groups(id)')]
+# And to labs: the chair group a lab is in, if any; and the lab's own ROR id, as
+# https://ror.org/04pp8hn57, for a lab that belongs to another institution than
+# the installation's (see "ORCID and ROR" below). Empty for most.
+_LAB_ADDED = [('chair_group_id', 'TEXT REFERENCES chair_groups(id)'), ('ror', 'TEXT')]
 
 
 def db_path() -> Path:
@@ -955,10 +971,100 @@ def set_display_name(username: str, name: Optional[str], by: str) -> Optional[st
 def forget(username: str) -> None:
     """A removed account leaves its labs."""
     with connect() as conn:
+        conn.execute('DELETE FROM people WHERE username = ?', (username,))
         conn.execute('DELETE FROM display_names WHERE username = ?', (username,))
         conn.execute('DELETE FROM archived WHERE username = ?', (username,))
         conn.execute('DELETE FROM lab_members WHERE username = ?', (username,))
         conn.execute('DELETE FROM members WHERE username = ?', (username,))
+
+
+# ---------------------------------------------------------------------------
+# ORCID and ROR: who people and their institution are, outside the suite
+# ---------------------------------------------------------------------------
+#
+# Exports, repository deposits and sample identifiers name people by their ORCID
+# iD and institutions by their ROR id. Both are typed in and checked for their
+# form (identifiers.py); the suite asks nobody outside whether they are right.
+#
+# A person's ORCID is in the people table. The institution's ROR is one setting
+# for the whole installation ('hosting.ror', set on the Hosting tab), and a lab
+# of another institution has its own in labs.ror, which counts instead for that
+# lab. A tool reading suite.db gets a lab's with:
+#
+#   SELECT COALESCE(labs.ror, (SELECT value FROM settings WHERE key = 'hosting.ror'))
+#   FROM labs WHERE id = ?
+
+ROR_SETTING = 'hosting.ror'
+
+
+def orcids() -> Dict[str, str]:
+    """username -> their ORCID iD, for those who have given one."""
+    with connect() as conn:
+        return {r['username']: r['orcid'] for r in conn.execute(
+            'SELECT username, orcid FROM people WHERE orcid IS NOT NULL')}
+
+
+def orcid(username: str) -> Optional[str]:
+    with connect() as conn:
+        row = conn.execute('SELECT orcid FROM people WHERE username = ?', (username,)).fetchone()
+    return row['orcid'] if row else None
+
+
+def set_orcid(username: str, text: Optional[str], by: str) -> Optional[str]:
+    """
+    Someone's ORCID iD, as they or an administrator typed it; empty clears it.
+    Returns the iD kept (0000-0002-1825-0097), or None. ValueError when it is
+    not an ORCID iD, or another account has it already.
+    """
+    cleaned = identifiers.clean_orcid(text or '')
+    with connect() as conn:
+        if cleaned is None:
+            conn.execute('DELETE FROM people WHERE username = ?', (username,))
+            return None
+        try:
+            conn.execute('INSERT INTO people (username, orcid, set_by, set_at) VALUES (?, ?, ?, ?) '
+                         'ON CONFLICT(username) DO UPDATE SET orcid = excluded.orcid, set_by = excluded.set_by, '
+                         'set_at = excluded.set_at', (username, cleaned, by, _now()))
+        except sqlite3.IntegrityError:
+            # Not whose: that is for an administrator to look up on the Accounts tab.
+            raise ValueError('Another account has that ORCID iD already: an ORCID iD is one person’s. '
+                             'Ask an administrator if it is yours') from None
+    return cleaned
+
+
+def institution_ror() -> Optional[str]:
+    """The ROR id of the institution this installation belongs to (the Hosting tab), or None."""
+    try:
+        with connect() as conn:
+            return _setting(conn, ROR_SETTING) or None
+    except sqlite3.Error:
+        return None
+
+
+def set_institution_ror(text: Optional[str]) -> Optional[str]:
+    """Sets it, from what was typed; empty clears it. Returns the address kept, or None."""
+    cleaned = identifiers.clean_ror(text or '')
+    with connect() as conn:
+        if cleaned is None:
+            conn.execute('DELETE FROM settings WHERE key = ?', (ROR_SETTING,))
+        else:
+            conn.execute('INSERT INTO settings (key, value) VALUES (?, ?) '
+                         'ON CONFLICT(key) DO UPDATE SET value = excluded.value', (ROR_SETTING, cleaned))
+    return cleaned
+
+
+def set_lab_ror(lab_id: str, text: Optional[str]) -> Optional[str]:
+    """A lab's own ROR id, which counts for it instead of the installation's; empty goes back to that."""
+    cleaned = identifiers.clean_ror(text or '')
+    with connect() as conn:
+        if conn.execute('UPDATE labs SET ror = ? WHERE id = ?', (cleaned, lab_id)).rowcount == 0:
+            raise LookupError('No such lab')
+    return cleaned
+
+
+def effective_ror(lab: Optional[dict]) -> Optional[str]:
+    """The ROR id that counts for this lab (a row of all_labs): its own, else the installation's."""
+    return (lab or {}).get('ror') or institution_ror()
 
 
 # ---------------------------------------------------------------------------

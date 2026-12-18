@@ -106,6 +106,34 @@ async function act(promise, done, tab) {
   if (tab) await tab.show(tab.panel);
 }
 
+/**
+ * Like act, for something typed in: when it is refused, nothing is redrawn, so what was typed stays
+ * to be put right, with the reason beside it.
+ */
+async function actTyped(promise, done, tab, input) {
+  try {
+    await promise;
+  } catch (err) {
+    refused(input, err.message);
+    return;
+  }
+  if (done) toast(done);
+  if (tab) await tab.show(tab.panel);
+}
+
+/** Say beside a field why what was typed in it was refused, until it is typed in again. */
+function refused(input, message) {
+  let note = input.nextElementSibling;
+  if (!note || !note.classList.contains('refused')) {
+    note = el('span', { class: 'sub refused', role: 'alert' });
+    input.after(note);
+    input.addEventListener('input', () => { note.remove(); input.removeAttribute('aria-invalid'); }, { once: true });
+  }
+  note.textContent = message;
+  input.setAttribute('aria-invalid', 'true');
+  input.focus();
+}
+
 /* --- tabs ---------------------------------------------------------------- */
 
 function allowed(roles, role = me.role) {
@@ -197,6 +225,24 @@ function buildTabs() {
 
 window.addEventListener('hashchange', () => select(location.hash.slice(1)));
 
+/* --- ORCID and ROR ----------------------------------------------------------- */
+
+/*
+ * Who people and their institution are outside the suite: an ORCID iD for a person, a ROR id for
+ * an institution. Both are typed in and checked for their form by the server; nothing is looked up.
+ */
+const ORCID_HINT = 'Typed in, not checked with ORCID: copy it from your ORCID page.';
+
+/** An ORCID iD as a link to that person's ORCID page. */
+function orcidLink(orcid) {
+  return el('a', { href: `https://orcid.org/${orcid}`, target: '_blank', rel: 'noopener' }, orcid);
+}
+
+/** A ROR id (stored as its whole address) as a link to the institution's page at ror.org. */
+function rorLink(ror) {
+  return el('a', { href: ror, target: '_blank', rel: 'noopener' }, ror.replace('https://', ''));
+}
+
 /* --- My account ------------------------------------------------------------ */
 
 function showWho() {
@@ -242,6 +288,22 @@ const accountTab = {
         toast(res.display_name ? `Your name is now shown as ${res.display_name}.` : 'Your username alone is shown again.');
       } catch (err) { toast(err.message, 'bad'); }
     });
+    const orcidForm = el('form', { class: 'narrow' },
+      el('div', { class: 'field' }, el('label', { for: 'ownOrcid' }, 'ORCID iD'),
+        el('input', { id: 'ownOrcid', maxlength: 60, autocomplete: 'off', spellcheck: 'false', value: me.orcid || '',
+                      placeholder: '0000-0002-1825-0097' }),
+        el('span', { class: 'hint' }, 'The number researchers are known by, from orcid.org: exports and deposits of your '
+          + `work name you by it. ${ORCID_HINT} Leave empty for none.`)),
+      el('button', { class: 'btn', type: 'submit' }, 'Save ORCID iD'));
+    orcidForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('PUT', 'api/account/orcid', { orcid: $('ownOrcid').value });
+        me.orcid = res.orcid;
+        toast(res.orcid ? `Your ORCID iD is ${res.orcid}.` : 'Your ORCID iD is removed.');
+        this.show(panel);
+      } catch (err) { refused($('ownOrcid'), err.message); }
+    });
     panel.replaceChildren(
       me.must_change ? el('div', { class: 'alert warn' }, me.password_set_by
         ? `Your password was chosen by ${me.password_set_by.set_by} on ${euDate(me.password_set_by.set_at)}, `
@@ -253,11 +315,13 @@ const accountTab = {
       el('dl', { class: 'facts' },
         el('dt', {}, 'Name'), el('dd', {}, me.display_name || el('span', { class: 'muted' }, 'none set')),
         el('dt', {}, 'Username'), el('dd', {}, me.username),
+        el('dt', {}, 'ORCID iD'), el('dd', {}, me.orcid ? orcidLink(me.orcid) : el('span', { class: 'muted' }, 'none set')),
         el('dt', {}, 'Lab'), el('dd', {}, me.lab || 'None yet: ask an administrator'),
         el('dt', {}, 'Role'), el('dd', {}, ROLE_NAMES[me.role])),
       me.teaching ? el('p', { class: 'hint' }, 'This is a shared teaching account: its password stays as it is, ',
         'so everyone can sign in with it. Its data is set back to the demo from time to time.')
-        : [me.must_change ? '' : [el('h3', {}, 'Your name'), nameForm], el('h3', {}, 'Change your password'), form]));
+        : [me.must_change ? '' : [el('h3', {}, 'Your name'), nameForm, el('h3', {}, 'Your ORCID iD'), orcidForm],
+          el('h3', {}, 'Change your password'), form]));
   },
 };
 
@@ -400,6 +464,24 @@ const hostingTab = {
         require_registration_code: $('needCode').checked,
       }), 'Saved. It counts at once, in every tool.', this);
     });
+    const rorForm = el('form', { class: 'narrow' },
+      el('div', { class: 'field' },
+        el('label', { for: 'siteRor' }, 'ROR id of the institution'),
+        el('input', { id: 'siteRor', type: 'text', maxlength: 60, placeholder: 'https://ror.org/…',
+                      value: s.ror.value || '', autocomplete: 'off', spellcheck: 'false' }),
+        el('span', { class: 'hint' }, 'The institution this installation belongs to, as the Research Organization Registry '
+          + 'knows it: look it up at ror.org and copy its id. Exports and deposits name the institution by it. It counts '
+          + 'for every lab; a lab of another institution has its own, on the Labs tab. Typed in, not checked with ROR. '
+          + 'Leave empty for none.'),
+        s.ror.value ? el('span', { class: 'hint' }, 'Now: ', rorLink(s.ror.value)) : null),
+      el('button', { class: 'btn', type: 'submit' }, 'Save'));
+    rorForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const typed = $('siteRor').value.trim();
+      actTyped(api('PUT', 'api/admin/hosting', { ror: typed }),
+        typed ? 'Saved. It counts for every lab without a ROR id of its own.' : 'The institution has no ROR id now.',
+        this, $('siteRor'));
+    });
     panel.replaceChildren(
       el('div', { class: 'card' },
         el('h2', {}, 'How the suite stands'),
@@ -407,6 +489,7 @@ const hostingTab = {
         el('ul', { class: 'checks' }, hostingChecks(data.status, s, backup)),
         el('button', { class: 'btn small secondary', type: 'button', onclick: () => this.show(panel) }, 'Check again')),
       el('div', { class: 'card' }, el('h2', {}, 'Settings'), form),
+      el('div', { class: 'card' }, el('h2', {}, 'Institution'), rorForm),
       el('div', { class: 'card' },
         el('h2', {}, 'Set on the server'),
         el('p', { class: 'hint' }, 'These stay in .env on the machine, then: docker compose up -d.'),
@@ -495,7 +578,7 @@ const labsTab = {
     }
     const admin = data.can_manage;
     const rows = data.labs.length ? data.labs.map((lab) => labRow(lab, admin, this, data.chair_groups))
-      : [el('tr', {}, el('td', { colspan: 5, class: 'hint' },
+      : [el('tr', {}, el('td', { colspan: 6, class: 'hint' },
           admin ? 'No labs yet. Add one below.' : 'You are not in a lab yet.'))];
     const add = el('form', { class: 'add-row' },
       el('input', { id: 'newLab', maxlength: 100, placeholder: 'New lab, e.g. Smith Lab', 'aria-label': 'New lab name' }),
@@ -519,7 +602,9 @@ const labsTab = {
             + 'can give it a new code (the old one stops working) or close it to new members.'),
         el('div', { class: 'table-scroll' }, el('table', {},
           el('thead', {}, el('tr', {}, el('th', {}, 'Lab'), el('th', { class: 'num' }, 'Members'),
-            el('th', {}, 'Registration code'), el('th', {}, 'Chair group'), el('th', {}))),
+            el('th', {}, 'Registration code'), el('th', {}, 'Chair group'),
+            el('th', { title: 'The institution the lab belongs to, as the Research Organization Registry (ror.org) knows it' },
+              'Institution (ROR)'), el('th', {}))),
           el('tbody', {}, rows))),
         admin ? add : null),
       admin ? chairGroupsCard(data, this) : '',
@@ -564,6 +649,7 @@ function personCell(u, tab, extra = null) {
   const cell = el('td', {});
   const draw = () => cell.replaceChildren(
     u.display_name ? el('span', {}, u.display_name, el('span', { class: 'sub' }, u.username)) : u.username,
+    u.orcid ? el('span', { class: 'sub' }, 'ORCID ', orcidLink(u.orcid)) : '',
     extra || '',
     u.can_rename ? el('button', { class: 'btn small secondary rename', type: 'button',
                                   title: `Change the name shown for ${u.username}; the username stays as it is`,
@@ -689,6 +775,35 @@ function chairCell(lab, admin, tab, groups) {
   return el('td', {}, pick);
 }
 
+/**
+ * The institution a lab belongs to, as its ROR id: the installation's (the Hosting tab) unless the lab
+ * has one of its own, which its lab admin or an administrator sets here.
+ */
+function rorCell(lab, may, tab) {
+  const cell = el('td', {});
+  const draw = () => cell.replaceChildren(
+    lab.effective_ror ? rorLink(lab.effective_ror) : '—',
+    el('span', { class: 'sub' }, lab.ror ? 'This lab’s own' : lab.effective_ror ? 'The installation’s'
+      : 'None set: an administrator sets the installation’s on the Hosting tab'),
+    may ? el('button', { class: 'btn small secondary', type: 'button',
+                         title: `Give ${lab.name} a ROR id of its own, if it belongs to another institution`,
+                         onclick: edit }, lab.ror ? 'Change' : 'Set its own') : '');
+  function edit() {
+    const input = el('input', { type: 'text', maxlength: 60, value: lab.ror || '', placeholder: 'https://ror.org/…',
+                                spellcheck: 'false', autocomplete: 'off', 'aria-label': `ROR id of ${lab.name}` });
+    const save = () => actTyped(api('PUT', `api/admin/labs/${lab.id}/ror`, { ror: input.value }),
+      input.value.trim() ? `${lab.name} has a ROR id of its own.` : `${lab.name} goes by the installation’s ROR id.`,
+      tab, input);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') draw(); });
+    cell.replaceChildren(input, el('span', { class: 'sub' }, 'From ror.org; typed in, not checked with ROR. Empty: the installation’s.'),
+      el('button', { class: 'btn small', type: 'button', onclick: save }, 'Save'), ' ',
+      el('button', { class: 'btn small secondary', type: 'button', onclick: draw }, 'Cancel'));
+    input.focus();
+  }
+  draw();
+  return cell;
+}
+
 /** Chair groups: labs that work together, and see each other's stocks, seeds, sequences and MoClo library. */
 function chairGroupsCard(data, tab) {
   const groups = data.chair_groups || [];
@@ -744,12 +859,12 @@ function labRow(lab, admin, tab, groups) {
   if (!admin) {
     // Its lab admin changes the code and closes the lab, too.
     return el('tr', {}, el('td', {}, lab.name), count,
-      codeCell(lab), chairCell(lab, false, tab, groups),
+      codeCell(lab), chairCell(lab, false, tab, groups), rorCell(lab, lab.runs, tab),
       el('td', { class: 'actions' }, copy, ...(lab.runs ? codeButtons() : [])));
   }
   const name = el('td', {}, el('strong', {}, lab.name), ' ',
     el('button', { class: 'btn small secondary', type: 'button', onclick: () => renameLab(lab, name, tab) }, 'Rename'));
-  return el('tr', {}, name, count, codeCell(lab), chairCell(lab, true, tab, groups),
+  return el('tr', {}, name, count, codeCell(lab), chairCell(lab, true, tab, groups), rorCell(lab, true, tab),
     el('td', { class: 'actions' }, copy, ...codeButtons(),
       el('button', { class: 'btn small secondary', type: 'button', disabled: lab.members > 0 || lab.archived_members > 0,
                      title: lab.members ? 'Only a lab without members can be removed'
@@ -890,6 +1005,9 @@ function userRow(u, data, labOptions, roleOptions, tab) {
   const reset = () => actions.replaceChildren(
     el('button', { class: 'btn small secondary', type: 'button', disabled: self,
                    title: self ? 'Change your own under My account' : null, onclick: setPassword }, 'Set password'),
+    el('button', { class: 'btn small secondary', type: 'button',
+                   title: `Set or remove the ORCID iD of ${u.username}. People set their own under My account`,
+                   onclick: setOrcid }, 'ORCID'),
     reportLink(u) || '',
     (u.archived ? restoreButton(u, tab) : (u.can_archive ? archiveButton(u, actions, reset, tab) : null)) || '',
     el('button', { class: 'btn small secondary', type: 'button', disabled: self,
@@ -900,6 +1018,17 @@ function userRow(u, data, labOptions, roleOptions, tab) {
                                 autocomplete: 'off', 'aria-label': `New password for ${u.username}` });
     const save = () => act(api('PUT', `api/admin/users/${name}/password`, { password: input.value }),
       `New password set for ${u.username}. It signs them in once, then they choose their own.`, tab);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') reset(); });
+    actions.replaceChildren(input, el('button', { class: 'btn small', type: 'button', onclick: save }, 'Save'),
+      el('button', { class: 'btn small secondary', type: 'button', onclick: reset }, 'Cancel'));
+    input.focus();
+  }
+  function setOrcid() {
+    const input = el('input', { type: 'text', maxlength: 60, value: u.orcid || '', placeholder: '0000-0002-1825-0097',
+                                spellcheck: 'false', autocomplete: 'off', title: 'Typed in, not checked with ORCID. Empty removes it.',
+                                'aria-label': `ORCID iD of ${u.username}` });
+    const save = () => actTyped(api('PUT', `api/people/${name}/orcid`, { orcid: input.value }),
+      input.value.trim() ? `ORCID iD set for ${u.username}.` : `${u.username} has no ORCID iD now.`, tab, input);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') reset(); });
     actions.replaceChildren(input, el('button', { class: 'btn small', type: 'button', onclick: save }, 'Save'),
       el('button', { class: 'btn small secondary', type: 'button', onclick: reset }, 'Cancel'));

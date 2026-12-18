@@ -211,7 +211,9 @@ services:
       - suite-data:/suite:ro
       # Bookings show on the day they are for.
       - booking-data:/booking:ro
-      # The lab's eLabJournal connection, made in Lab Stocks: protocols are imported with it.
+      # The connections made in Lab Stocks: the lab's eLabJournal one, to import
+      # protocols with, and each person's own RSpace one, to keep their notebook
+      # in step with it.
       - stocks-data:/stocks:ro
     environment:
       # Opens Word, PowerPoint and Excel attachments in the browser, as PDFs.
@@ -226,6 +228,12 @@ services:
       - BOOKING_URL=/booking
       # Links to genome tracks open in the Genome Browser.
       - GENOME_URL=/genome
+      # Lab Stocks, where a person's RSpace connection is kept.
+      - STOCKS_URL=/stocks
+      # A notebook is kept in step with its owner's own RSpace account, which
+      # they connect in the notebook, so there is no address or key to set here.
+      - RSPACE_INTERVAL=${RSPACE_INTERVAL:-}
+      - RSPACE_HOSTS=${RSPACE_HOSTS:-}
       - TZ=${TZ:-Europe/Amsterdam}
     restart: unless-stopped
     expose:
@@ -268,8 +276,17 @@ services:
       - NOTEBOOK_URL=/notebook
       # A record's page lists the genomes and tracks tagged with it.
       - GENOME_URL=/genome
-      # Lab Stocks, which copies the seed lots to eLabJournal.
+      # Lab Stocks, which copies the seed lots to eLabJournal, and holds the
+      # lab's RSpace connection.
       - STOCKS_URL=/stocks
+      # Keeps lines and seed lots in step with RSpace's inventory, both ways,
+      # through the connection made in Lab Stocks; see .env.example.
+      - RSPACE_URL=${RSPACE_URL:-}
+      - RSPACE_API_KEY=${RSPACE_API_KEY:-}
+      - RSPACE_LABS=${RSPACE_LABS:-}
+      - RSPACE_KINDS=${RSPACE_KINDS:-}
+      - RSPACE_INTERVAL=${RSPACE_INTERVAL:-}
+      - RSPACE_HOSTS=${RSPACE_HOSTS:-}
       # Where phones reach the suite, for the QR codes on labels, e.g.
       # https://UU115629:8080. Unset: the address the label page is opened at.
       - SUITE_PUBLIC_URL=${SUITE_PUBLIC_URL:-}
@@ -315,6 +332,14 @@ services:
       - ELAB_LABS=${ELAB_LABS:-}
       - ELAB_KINDS=${ELAB_KINDS:-}
       - ELAB_SAMPLE_TYPES=${ELAB_SAMPLE_TYPES:-}
+      # Keeps the stocks in step with RSpace's inventory, both ways. A lab is
+      # usually connected on the stocks page; see .env.example.
+      - RSPACE_URL=${RSPACE_URL:-}
+      - RSPACE_API_KEY=${RSPACE_API_KEY:-}
+      - RSPACE_LABS=${RSPACE_LABS:-}
+      - RSPACE_KINDS=${RSPACE_KINDS:-}
+      - RSPACE_INTERVAL=${RSPACE_INTERVAL:-}
+      - RSPACE_HOSTS=${RSPACE_HOSTS:-}
     restart: unless-stopped
     expose:
       - "5006"

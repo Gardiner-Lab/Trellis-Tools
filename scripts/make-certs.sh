@@ -62,7 +62,11 @@ names=(localhost "$(hostname)")
 full="$(hostname -f 2>/dev/null || true)"
 [ -n "$full" ] && [ "$full" != "$(hostname)" ] && names+=("$full")
 IFS=',' read -r -a extra <<< "$(env_value SUITE_HOSTNAMES)"
-for n in "${extra[@]}"; do n="$(echo "$n" | tr -d ' ')"; [ -n "$n" ] && names+=("$n"); done
+# With no names to add the list is empty, which bash before 4.4 (macOS has 3.2) calls unset under set -u.
+for n in ${extra[@]+"${extra[@]}"}; do
+    n="$(echo "$n" | tr -d ' ')"
+    if [ -n "$n" ]; then names+=("$n"); fi
+done
 san="IP:127.0.0.1"
 seen=" "
 for n in "${names[@]}"; do

@@ -1021,6 +1021,23 @@ def test_the_tool_links_and_their_shortcuts_are_served_to_the_dashboard(portal):
     assert b'Ctrl+Shift+' in res.data
     assert b'src="modules.js"' in (Path(__file__).parent / 'pages' / 'dashboard.html').read_bytes()
 
+def test_a_refused_orcid_or_ror_leaves_what_was_typed_in_its_field():
+    """
+    A mistyped ROR id or ORCID iD is refused with its reason (400), and the dashboard then keeps the
+    field open as typed with the reason beside it: every such field saves through actTyped or says
+    so with refused(), never through act(), which redraws the tab and loses what was typed.
+    """
+    page = (Path(__file__).parent / 'pages' / 'dashboard.html').read_text(encoding='utf-8')
+    for call in ("api('PUT', `api/admin/labs/${lab.id}/ror`", "api('PUT', 'api/admin/hosting', { ror: typed }",
+                 "api('PUT', `api/people/${name}/orcid`"):
+        assert f'actTyped({call}' in page and f'act({call}' not in page
+    assert "refused($('ownOrcid'), err.message)" in page
+    typed = page[page.index('async function actTyped('):page.index('/* --- tabs')]
+    caught = typed[typed.index('catch (err)'):typed.index("if (done)")]
+    assert 'refused(input, err.message)' in caught and 'return' in caught and 'tab.show' not in caught
+    assert '.sub.refused' in (Path(__file__).parent / 'pages' / 'style.css').read_text(encoding='utf-8')
+
+
 def test_the_icons_are_served_to_anyone(portal):
     _, client, _ = portal
     res = client.get('/trellis.svg')
@@ -1385,3 +1402,228 @@ def test_a_lab_admin_runs_their_own_lab(portal):
     sign_in(dave, 'dave', 'dave-password-1')
     assert dave.post(f"/api/admin/labs/{lab['id']}/code").status_code == 403
     assert dave.put(f"/api/lab/{lab['id']}/members/fred", json={'role': 'lab_lead'}).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# ORCID and ROR
+# ---------------------------------------------------------------------------
+
+ORCID, ORCID_X, OTHER_ORCID = '0000-0002-1825-0097', '0000-0002-1694-233X', '0000-0001-5109-3700'
+UU, OTHER_ROR = 'https://ror.org/04pp8hn57', 'https://ror.org/02mhbdp94'
+
+
+def test_people_set_their_own_orcid(portal):
+    module, client, _ = portal
+    sign_in(client, 'alice', 'alice-password')
+    assert client.get('/api/session').get_json()['user']['orcid'] is None
+    r = client.put('/api/account/orcid', json={'orcid': ' https://orcid.org/0000 0002 1825 0097 '})
+    assert r.status_code == 200 and r.get_json()['orcid'] == ORCID
+    assert client.get('/api/session').get_json()['user']['orcid'] == ORCID
+    # As a tool reads it, from suite.db.
+    conn = sqlite3.connect(module.labs.db_path())
+    assert conn.execute("SELECT orcid, set_by FROM people WHERE username = 'alice'").fetchone() == (ORCID, 'alice')
+    conn.close()
+    # One with an X; and what is not one changes nothing.
+    assert client.put('/api/account/orcid', json={'orcid': '000000021694233x'}).get_json()['orcid'] == ORCID_X
+    for bad in ('0000-0002-1825-0098', '1234', 'alice'):
+        assert client.put('/api/account/orcid', json={'orcid': bad}).status_code == 400, bad
+    assert module.labs.orcid('alice') == ORCID_X
+    # Empty is allowed: none.
+    assert client.put('/api/account/orcid', json={'orcid': ''}).get_json()['orcid'] is None
+    assert module.labs.orcid('alice') is None and module.labs.orcids() == {}
+    assert client.put('/api/account/orcid', json={}).status_code == 200
+
+
+def test_no_two_accounts_hold_the_same_orcid(portal):
+    module, client, _ = portal
+    sign_in(client, 'alice', 'alice-password')
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 200
+    # Saving your own again is no clash.
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 200
+    client.post('/api/logout')
+    sign_in(client, 'boss', 'boss-password')
+    r = client.put('/api/account/orcid', json={'orcid': f'https://orcid.org/{ORCID}'})
+    assert r.status_code == 400 and 'alice' not in r.get_json()['error']
+    assert client.put('/api/people/boss/orcid', json={'orcid': ORCID}).status_code == 400
+    assert module.labs.orcids() == {'alice': ORCID}
+    # Once alice's is gone it is free again.
+    assert client.put('/api/people/alice/orcid', json={'orcid': ''}).status_code == 200
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 200
+    assert module.labs.orcids() == {'boss': ORCID}
+
+
+def test_only_an_administrator_sets_someone_elses_orcid(portal):
+    module, client, _ = portal
+    lab = gardiner(module)
+    module.directory.create('dave', 'dave-password-1', is_admin=False)
+    module.labs.set_lab('alice', lab['id'])
+    module.labs.set_role('alice', 'lab_admin', lab['id'])
+    module.labs.set_lab('dave', lab['id'])
+    # Not signed in: nobody's.
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 401
+    assert client.put('/api/people/dave/orcid', json={'orcid': ORCID}).status_code == 401
+    # A member: their own only. Their lab admin neither: an ORCID iD is the person's.
+    sign_in(client, 'dave', 'dave-password-1')
+    assert client.put('/api/people/alice/orcid', json={'orcid': ORCID}).status_code == 403
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 200
+    client.post('/api/logout')
+    sign_in(client, 'alice', 'alice-password')
+    assert client.put('/api/people/dave/orcid', json={'orcid': ''}).status_code == 403
+    # They do see it, with the lab's people.
+    rows = {u['username']: u for u in client.get('/api/admin/overview').get_json()['users']}
+    assert rows['dave']['orcid'] == ORCID and rows['alice']['orcid'] is None
+    client.post('/api/logout')
+    # An administrator: anyone's, set and cleared.
+    sign_in(client, 'boss', 'boss-password')
+    r = client.put('/api/people/alice/orcid', json={'orcid': OTHER_ORCID})
+    assert r.status_code == 200 and r.get_json() == {'ok': True, 'username': 'alice', 'orcid': OTHER_ORCID}
+    assert client.put('/api/people/alice/orcid', json={'orcid': 'nonsense'}).status_code == 400
+    assert client.put('/api/people/nobody/orcid', json={'orcid': ORCID_X}).status_code == 404
+    conn = sqlite3.connect(module.labs.db_path())
+    assert conn.execute("SELECT set_by FROM people WHERE username = 'alice'").fetchone() == ('boss',)
+    conn.close()
+    assert client.put('/api/people/dave/orcid', json={'orcid': ''}).get_json()['orcid'] is None
+    assert module.labs.orcids() == {'alice': OTHER_ORCID}
+    # A removed account takes its ORCID iD with it.
+    assert client.delete('/api/admin/users/alice').status_code == 200
+    assert module.labs.orcids() == {}
+
+
+def test_an_orcid_waits_for_a_password_of_your_own_and_a_teaching_account_has_none(portal):
+    module, client, _ = portal
+    sign_in(client, 'admin', 'admin123')
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 403
+    client.post('/api/logout')
+    module.labs.set_teaching_accounts(['alice'])
+    sign_in(client, 'alice', 'alice-password')
+    assert client.put('/api/account/orcid', json={'orcid': ORCID}).status_code == 403
+    client.post('/api/logout')
+    sign_in(client, 'boss', 'boss-password')
+    assert client.put('/api/people/alice/orcid', json={'orcid': ORCID}).status_code == 403
+    assert module.labs.orcids() == {}
+
+
+def effective_ror_as_a_tool_reads_it(module, lab_id):
+    """The query the README gives the tools, on suite.db itself."""
+    conn = sqlite3.connect(f'file:{module.labs.db_path()}?mode=ro', uri=True)
+    try:
+        return conn.execute("SELECT COALESCE(labs.ror, (SELECT value FROM settings WHERE key = 'hosting.ror')) "
+                            'FROM labs WHERE id = ?', (lab_id,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_the_institutions_ror_is_set_on_the_hosting_tab(no_proxy):
+    module, client, _ = no_proxy
+    lab = gardiner(module)
+    sign_in(client, 'alice', 'alice-password')
+    assert client.put('/api/admin/hosting', json={'ror': UU}).status_code == 403
+    client.post('/api/logout')
+    sign_in(client, 'boss', 'boss-password')
+    assert client.get('/api/admin/hosting').get_json()['settings']['ror'] == {'value': None}
+    assert effective_ror_as_a_tool_reads_it(module, lab['id']) is None
+    # The nine characters alone will do; it is kept as the address.
+    settings = client.put('/api/admin/hosting', json={'ror': '04PP8HN57'}).get_json()['settings']
+    assert settings['ror'] == {'value': UU} and module.labs.institution_ror() == UU
+    # What is not one is refused, and nothing sent with it is saved either.
+    for bad in ('04pp8hn58', '14pp8hn57', '04pl8hn57', 'Utrecht University'):
+        r = client.put('/api/admin/hosting', json={'ror': bad, 'allow_registration': False})
+        assert r.status_code == 400, bad
+    assert module.labs.institution_ror() == UU and module.labs.registration_open()
+    # The other settings are saved without touching it.
+    client.put('/api/admin/hosting', json={'public_url': 'https://lab.example.org'})
+    assert module.labs.institution_ror() == UU
+    # Every lab goes by it.
+    seen = client.get('/api/admin/overview').get_json()
+    assert seen['institution_ror'] == UU
+    assert [(x['ror'], x['effective_ror']) for x in seen['labs']] == [(None, UU)]
+    assert effective_ror_as_a_tool_reads_it(module, lab['id']) == UU
+    # Empty, or null: none.
+    assert client.put('/api/admin/hosting', json={'ror': ''}).get_json()['settings']['ror'] == {'value': None}
+    client.put('/api/admin/hosting', json={'ror': UU})
+    assert client.put('/api/admin/hosting', json={'ror': None}).get_json()['settings']['ror'] == {'value': None}
+    assert effective_ror_as_a_tool_reads_it(module, lab['id']) is None
+
+
+def test_a_lab_has_a_ror_of_its_own_or_the_institutions(portal):
+    module, _, _ = portal
+    lab, other = leavers(module)
+    module.labs.set_institution_ror(UU)
+    boss, alice, dave = (module.app.test_client() for _ in range(3))
+    sign_in(boss, 'boss', 'boss-password')
+    sign_in(alice, 'alice', 'alice-password')        # lab admin of the Gardiner Lab
+    sign_in(dave, 'dave', 'dave-password-1')
+    module.labs.set_role('dave', 'lab_lead', lab['id'])
+    url = f"/api/admin/labs/{lab['id']}/ror"
+    # Its lab admin, or an administrator; not its lead, and not another lab's.
+    assert dave.put(url, json={'ror': OTHER_ROR}).status_code == 403
+    assert alice.put(f"/api/admin/labs/{other['id']}/ror", json={'ror': OTHER_ROR}).status_code == 403
+    assert boss.put('/api/admin/labs/nope/ror', json={'ror': OTHER_ROR}).status_code == 404
+    row = alice.put(url, json={'ror': '02mhbdp94'}).get_json()['lab']
+    assert (row['ror'], row['effective_ror']) == (OTHER_ROR, OTHER_ROR)
+    # Mistyped: refused with the reason, for the dashboard to show beside the field, and nothing changes.
+    res = alice.put(url, json={'ror': '02mhbdp95'})
+    assert res.status_code == 400 and res.get_json()['error']
+    assert module.labs.get(lab['id'])['ror'] == OTHER_ROR
+    # Its own counts for it; the other lab still goes by the institution's.
+    assert effective_ror_as_a_tool_reads_it(module, lab['id']) == OTHER_ROR
+    assert effective_ror_as_a_tool_reads_it(module, other['id']) == UU
+    seen = {x['name']: (x['ror'], x['effective_ror']) for x in boss.get('/api/admin/overview').get_json()['labs']}
+    assert seen == {'Gardiner Lab': (OTHER_ROR, OTHER_ROR), 'Smith Lab': (None, UU)}
+    # A lab lead sees it, read-only.
+    assert dave.get('/api/admin/overview').get_json()['labs'][0]['effective_ror'] == OTHER_ROR
+    # Without the institution's, a lab's own still counts, and the others have none.
+    module.labs.set_institution_ror('')
+    assert effective_ror_as_a_tool_reads_it(module, lab['id']) == OTHER_ROR
+    assert effective_ror_as_a_tool_reads_it(module, other['id']) is None
+    module.labs.set_institution_ror(UU)
+    # Empty: back to the institution's. An administrator may, too.
+    row = boss.put(url, json={'ror': ''}).get_json()['lab']
+    assert (row['ror'], row['effective_ror']) == (None, UU)
+    assert effective_ror_as_a_tool_reads_it(module, lab['id']) == UU
+
+
+def test_the_demos_lab_admin_does_not_change_its_ror(portal):
+    module, client, _ = portal
+    lab = gardiner(module)
+    group = module.labs.create_chair_group('Demo Chair Group', 'boss')
+    module.labs.set_chair_group(lab['id'], group['id'])
+    module.labs.set_lab('alice', lab['id'])
+    module.labs.set_role('alice', 'lab_admin', lab['id'])
+    module.labs.set_demo_chair_group(group['id'])
+    sign_in(client, 'alice', 'alice-password')
+    assert client.put(f"/api/admin/labs/{lab['id']}/ror", json={'ror': UU}).status_code == 403
+    assert module.labs.get(lab['id'])['ror'] is None
+
+
+def test_a_suite_database_from_before_gets_orcid_and_ror(tmp_path, monkeypatch):
+    """Updated in place: the new table and column are added, and what was there stays."""
+    make_directory(tmp_path / 'moclo.db', [('boss', 'boss-password', True)])
+    conn = sqlite3.connect(tmp_path / 'suite.db')
+    conn.executescript("""
+        CREATE TABLE chair_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                                   created_by TEXT, created_at TIMESTAMP);
+        CREATE TABLE labs (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, registration_code TEXT,
+                           code_updated_by TEXT, code_updated_at TIMESTAMP, created_at TIMESTAMP,
+                           chair_group_id TEXT REFERENCES chair_groups(id));
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO labs (id, name, registration_code) VALUES ('lab-g', 'Gardiner Lab', 'maple-reed-fern-42');
+        INSERT INTO settings VALUES ('hosting.public_url', 'https://lab.example.org');
+    """)
+    conn.commit()
+    conn.close()
+    module = load(monkeypatch, tmp_path / 'moclo.db', tmp_path / 'missing.db', tmp_path / 'suite.db')
+    lab = module.labs.get('lab-g')
+    assert lab['ror'] is None and lab['registration_code'] == 'maple-reed-fern-42'
+    assert module.labs.orcids() == {} and module.labs.institution_ror() is None
+    assert module.labs.public_url() == 'https://lab.example.org'
+    assert module.labs.set_orcid('boss', ORCID, 'boss') == ORCID
+    assert module.labs.set_lab_ror('lab-g', UU) == UU
+    # Starting again changes nothing.
+    module = load(monkeypatch, tmp_path / 'moclo.db', tmp_path / 'missing.db', tmp_path / 'suite.db')
+    assert module.labs.orcids() == {'boss': ORCID} and module.labs.get('lab-g')['ror'] == UU
+    # What a release from before reads still reads: every column it knew, by name.
+    conn = sqlite3.connect(tmp_path / 'suite.db')
+    assert conn.execute('SELECT id, name, registration_code, chair_group_id FROM labs').fetchall() == [
+        ('lab-g', 'Gardiner Lab', 'maple-reed-fern-42', None)]
+    conn.close()

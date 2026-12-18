@@ -7,6 +7,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **ORCID iDs for people and a ROR id for the institution**, so that exports, repository deposits and sample
+  identifiers can name people and institutions the way the rest of the world does. Everyone gives their own
+  ORCID iD under My account, and an administrator can set or remove anyone's on the Accounts tab; no two accounts
+  hold the same one. An administrator sets the institution's ROR id on the Hosting tab, and a lab that belongs to
+  another institution gets its own on the Labs tab, from its lab admin or an administrator, which counts for that
+  lab instead. All of them are typed in and checked for their form and check digits only: nobody signs in at
+  ORCID and the suite looks nothing up outside. They are kept in `suite.db` for the tools to read (a new `people`
+  table, a `labs.ror` column and the `hosting.ror` setting; the README says how), and an existing `suite.db` gets
+  them when the sign-in service starts. No tool uses them yet.
+- **Settings for RSpace**, ahead of the tool releases that keep Trellis in step with it. `docker-compose.yml`
+  passes `RSPACE_URL`, `RSPACE_API_KEY`, `RSPACE_LABS`, `RSPACE_KINDS`, `RSPACE_INTERVAL` and `RSPACE_HOSTS` to Lab
+  Stocks and the Seed Bank, and `RSPACE_INTERVAL`, `RSPACE_HOSTS` and Lab Stocks' address to the Lab Notebook;
+  `.env.example` says what each is for. All are empty by default, and nothing is sent anywhere until a lab admin
+  connects a lab, or a person their own notebook. Connections are accepted only for the hosts in `RSPACE_HOSTS`
+  (researchspace.com unless set), so an institution's own RSpace must be added there. The tool versions pinned
+  here do not sync yet: that comes with the releases of Lab Stocks, the Seed Bank and the Lab Notebook that do.
+
+### Changed
+- The **Lab Stocks, Seed Bank and Lab Notebook cards** on the landing page, and the Lab Stocks card on the About
+  page, now name RSpace: Lab Stocks is kept in step with RSpace or copied to eLabJournal, the Seed Bank is kept in
+  step with RSpace's inventory when the lab is connected, and the Lab Notebook with your notebook in RSpace when
+  you connect it.
+
+### Fixed
+- **A mistyped ROR id or ORCID iD stays in its field.** It was refused, rightly, but the field on the Labs tab
+  closed and what was typed was gone. The field now stays open as typed, with the reason beside it, until it is
+  put right. The same holds for the institution's ROR id on the Hosting tab, an ORCID iD an administrator sets on
+  the Accounts tab, and your own under My account.
+- `scripts/make-certs.sh` (`make certs`) **works on macOS without `SUITE_HOSTNAMES`**: with no `.env`, or none
+  set in it, the bash that macOS has (3.2) stopped at `extra[@]: unbound variable` before making anything.
+- `scripts/check.sh` (`make check`) **asks its routes on macOS too**: for the same reason every request it made
+  there failed before it was sent, unless the lab's own certificate authority was in use.
 
 ## [2.95.0] - 2026-12-16
 ### Changed
