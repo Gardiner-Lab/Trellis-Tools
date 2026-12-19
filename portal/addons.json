@@ -1,0 +1,27 @@
+{
+  "_comment": "Add-ons: programs outside the suite that send work into it (portal/addons.py). Each one pairs with a person's account and gets a token that can do only what its scopes say. 'sends' lists what it puts into the notebook, for the dashboard; 'requires', other programs it needs on the computer.",
+  "addons": [
+    {
+      "id": "trellis-cam",
+      "name": "Trellis Cam",
+      "glyph": "camera",
+      "kind": "desktop",
+      "summary": "Send timelapse previews, graphs and the code that made them from the Trellis Cam desktop app to your notebook.",
+      "sends": ["timelapse previews", "graphs", "statistics", "the code and settings behind each"],
+      "requires": [{"name": "R", "optional": true, "why": "for the statistics and R graphs", "url": "https://cran.r-project.org"}],
+      "scopes": ["notebook:append"],
+      "homepage": "https://github.com/Gardiner-Lab/trellis-cam"
+    },
+    {
+      "id": "zotero",
+      "name": "Zotero",
+      "glyph": "library",
+      "kind": "desktop",
+      "summary": "Send papers from your Zotero library to your notebook as citations.",
+      "sends": ["citations", "notes on papers"],
+      "requires": [{"name": "Zotero 7", "optional": false, "why": "the plugin runs inside it", "url": "https://www.zotero.org/download/"}],
+      "scopes": ["notebook:append"],
+      "status": "coming"
+    }
+  ]
+}

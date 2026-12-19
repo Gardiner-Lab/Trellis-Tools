@@ -54,7 +54,8 @@ if [[ -f "$CA" && ! -f "$ROOT/certs/.provided" ]]; then
   CA_OPTS=(--cacert "$CA")
   command curl --version 2>/dev/null | grep -qi schannel && CA_OPTS+=(--ssl-no-revoke)
 fi
-curl() { command curl "${CA_OPTS[@]}" "${RESOLVE[@]}" "$@"; }
+# Written so that an empty list is not "unbound" to bash before 4.4 (macOS has 3.2) under set -u.
+curl() { command curl ${CA_OPTS[@]+"${CA_OPTS[@]}"} ${RESOLVE[@]+"${RESOLVE[@]}"} "$@"; }
 
 ok()  { printf '  \033[32mok\033[0m   %-18s %s\n' "$1" "$2"; }
 bad() { printf '  \033[31mFAIL\033[0m %-18s %s\n' "$1" "$2"; fail=1; }
@@ -111,7 +112,7 @@ echo "The proxy and the sign-in:"
 code="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/suite-health")"
 if [[ "$code" == 200 ]]; then ok "https" "the certificate is trusted for ${BASE#https://}"
 else bad "https" "no trusted https answer ($code): see docs/HTTPS.md, or run ./scripts/make-certs.sh"; fi
-answer="$(command curl "${RESOLVE[@]}" -s -o /dev/null -w '%{http_code} %{redirect_url}' "${BASE/https:/http:}/parts")"
+answer="$(command curl ${RESOLVE[@]+"${RESOLVE[@]}"} -s -o /dev/null -w '%{http_code} %{redirect_url}' "${BASE/https:/http:}/parts")"
 if [[ "${answer%% *}" == 301 && "${answer#* }" == https://* ]]; then ok "http" "plain http goes on to https"
 else bad "http" "plain http should be sent to https (got $answer)"; fi
 route "/lab-suite-ca.crt"  200 "the lab's certificate, to trust, before signing in"

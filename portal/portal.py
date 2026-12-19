@@ -57,7 +57,9 @@ from urllib.parse import quote, urlsplit
 from flask import Flask, jsonify, make_response, redirect, request, send_file, session
 
 import activity
+import addons
 import directory
+import identifiers
 import labs
 
 APP_VERSION = '2.95.0'
@@ -93,6 +95,7 @@ if os.environ.get('SESSION_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes'):
     app.config['SESSION_COOKIE_SECURE'] = True
 
 labs.prepare(directory.editor_db())
+addons.prepare()
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +209,10 @@ def check():
     without one for a public path; 401 otherwise, which the proxy turns into
     the sign-in page (see /api/signin).
     """
+    # An add-on on someone's computer (addons.py): its token, for the few paths it may use, and nothing else.
+    authorization = request.headers.get('Authorization', '')
+    if authorization[:7].lower() == 'bearer ':
+        return addon_check(authorization[7:].strip())
     account = signed_in_account()
     # Signed in with the default password: nothing opens until it is changed.
     if account is not None and must_change():
@@ -221,6 +228,31 @@ def check():
             # would not be kept.
             if session.get('sid'):
                 response.headers['X-Suite-Session'] = session['sid']
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+def account_stamp(username: str):
+    """The password stamp a token was made with, or None for an account that is gone or archived."""
+    account = directory.find(username)
+    if account is None or labs.is_archived(account['username']):
+        return None
+    return password_stamp(account['password_hash'])
+
+
+def addon_check(token: str):
+    """
+    The proxy's question, for a request carrying an add-on's token: 200 with whose it
+    is (X-Suite-User) and which add-on (X-Suite-Addon) if the token may make exactly
+    this request (the method and path the proxy passes on); 401 otherwise. A token
+    never stands in for a sign-in anywhere else, even on a public path.
+    """
+    found = addons.identify(token, request.headers.get('X-Original-Method', ''), requested_path(),
+                            client_address(), account_stamp)
+    response = make_response('', 200 if found else 401)
+    if found:
+        response.headers['X-Suite-User'] = found['username']
+        response.headers['X-Suite-Addon'] = found['addon']
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -254,6 +286,12 @@ def signin_first():
     the sign-in page and comes back to that page afterwards; anything else (a
     script's API call) gets a 401 it can act on.
     """
+    if request.headers.get('Authorization', '')[:7].lower() == 'bearer ':
+        response = make_response(jsonify({
+            'error': 'This add-on is not connected to your account any more, or may not do this. '
+                     'Connect it again from the program.', 'reconnect': True}), 401)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     target = request.headers.get('X-Original-URI', '') or '/'
     login = f'{PREFIX}/login?next={quote(safe_next(target), safe="/")}'
     if signed_in_account() is not None and must_change():
@@ -314,6 +352,8 @@ def session_status():
     if account is not None:
         mine = labs.labs_of(account['username'])
         user = {'username': account['username'], 'display_name': labs.display_name(account['username']),
+                # Their ORCID iD, as 0000-0002-1825-0097, or None.
+                'orcid': labs.orcid(account['username']),
                 'is_admin': account['is_admin'],
                 'role': role_of(account), 'lab': mine[0]['lab'] if mine else None,
                 # Their role in their labs alone: what counts inside the tools.
@@ -559,6 +599,42 @@ def set_person_name(account, role, username):
 
 
 # ---------------------------------------------------------------------------
+# ORCID iD: who someone is outside the suite. Typed in, and checked for its form
+# only (identifiers.py): nobody signs in at ORCID, and nothing is looked up.
+# ---------------------------------------------------------------------------
+
+def _save_orcid(username: str, by: str):
+    if username in labs.teaching_accounts():
+        return jsonify({'error': 'This is a shared teaching account, not one person: it has no ORCID iD'}), 403
+    try:
+        orcid = labs.set_orcid(username, str((json_body() or {}).get('orcid') or ''), by)
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    return jsonify({'ok': True, 'username': username, 'orcid': orcid})
+
+
+@app.route('/api/account/orcid', methods=['PUT'])
+def set_own_orcid():
+    """Your own ORCID iD, typed with or without https://orcid.org/ in front. Empty clears it."""
+    account = signed_in_account()
+    if account is None:
+        return jsonify({'error': 'Sign in first'}), 401
+    if must_change():
+        return jsonify({'error': 'Choose a new password first, under My account'}), 403
+    return _save_orcid(account['username'], account['username'])
+
+
+@app.route('/api/people/<username>/orcid', methods=['PUT'])
+@require_admin
+def set_person_orcid(account, username):
+    """Someone else's ORCID iD: an administrator sets or clears it. Everyone sets their own."""
+    target, missing = _target_or_404(username)
+    if missing:
+        return missing
+    return _save_orcid(target['username'], account['username'])
+
+
+# ---------------------------------------------------------------------------
 # Label stock the lab buys itself
 # ---------------------------------------------------------------------------
 # The labels pages of Lab Stocks and the Seed Bank offer LabTAG's labels, which are in
@@ -625,7 +701,9 @@ def _lab_row(lab: dict) -> dict:
     return {'id': lab['id'], 'name': lab['name'], 'members': lab['members'], 'archived_members': lab['archived_members'],
             'code': lab['registration_code'], 'code_updated_by': lab['code_updated_by'],
             'code_updated_at': lab['code_updated_at'],
-            'chair_group_id': lab.get('chair_group_id'), 'chair_group': lab.get('chair_group')}
+            'chair_group_id': lab.get('chair_group_id'), 'chair_group': lab.get('chair_group'),
+            # Its own ROR id, if it has one, and the one that counts for it: its own, else the installation's.
+            'ror': lab.get('ror'), 'effective_ror': labs.effective_ror(lab)}
 
 
 @app.route('/api/admin/overview')
@@ -640,6 +718,7 @@ def overview(account, role):
     everyone = labs.all_lab_members()
     gone = labs.archived()
     names = labs.display_names()
+    orcids = labs.orcids()
     people = []
     for person in directory.all_accounts():
         theirs = everyone.get(person['username'], [])
@@ -649,6 +728,7 @@ def overview(account, role):
         first = theirs[0] if theirs else {}
         people.append({'username': person['username'], 'display_name': names.get(person['username']),
                        'can_rename': _may_name(account, role, person) is None,
+                       'orcid': orcids.get(person['username']),
                        'created_at': person.get('created_at'),
                        'is_admin': bool(person['is_admin']),
                        'role': 'admin' if person['is_admin'] else
@@ -666,6 +746,8 @@ def overview(account, role):
         'can_manage_members': bool(run),
         'manages': sorted(run),
         'codes_required': labs.code_required(),
+        # The installation's ROR id (the Hosting tab), which counts for every lab without one of its own.
+        'institution_ror': labs.institution_ror(),
         # runs: they are its lab admin (its code, who is in it, their roles there).
         'labs': [dict(_lab_row(lab), runs=lab['id'] in run)
                  for lab in labs.all_labs() if role == 'admin' or lab['id'] in led],
@@ -736,6 +818,27 @@ def set_lab_chair_group(account, lab_id):
         labs.set_chair_group(lab_id, str((json_body() or {}).get('chair_group_id') or '') or None)
     except LookupError as exc:
         return jsonify({'error': str(exc)}), 404
+    return jsonify({'lab': _lab_row(labs.get(lab_id))})
+
+
+@app.route('/api/admin/labs/<lab_id>/ror', methods=['PUT'])
+@require_lab_admin
+def set_lab_ror(account, role, lab_id):
+    """
+    A lab's own ROR id, for a lab of another institution than the installation's
+    (the Hosting tab); empty goes back to that one. The lab's own lab admin, or an
+    administrator, as for its registration code. Checked for its form only.
+    """
+    refused = _may_manage_members(account, role, lab_id)
+    if refused:
+        return refused
+    if role != 'admin' and labs.in_demo(account['username']):
+        # The demo's labs are for showing: they stand for no institution.
+        return jsonify({'error': 'The demo cannot change a lab\'s ROR id'}), 403
+    try:
+        labs.set_lab_ror(lab_id, str((json_body() or {}).get('ror') or ''))
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
     return jsonify({'lab': _lab_row(labs.get(lab_id))})
 
 
@@ -846,6 +949,7 @@ def delete_user(account, username):
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     labs.forget(target['username'])
+    addons.forget(target['username'])
     labs.log_access(account['username'], 'removed the account', target['username'])
     return jsonify({'ok': True})
 
@@ -1324,6 +1428,9 @@ def _hosting_settings() -> dict:
     out['public_url']['value'] = labs.public_url()
     out['allow_registration']['value'] = labs.registration_open()
     out['require_registration_code']['value'] = labs.code_required()
+    # The institution's ROR id: the dashboard's alone, with no .env value behind it,
+    # because the tools read it straight from suite.db.
+    out['ror'] = {'value': labs.institution_ror()}
     return out
 
 
@@ -1357,16 +1464,23 @@ def change_hosting(account):
     """
     Any of public_url (a string, '' for none), allow_registration and
     require_registration_code (true or false); a key given as null goes back to
-    .env's value.
+    .env's value. And ror, the institution's ROR id (a string; '' or null for none).
     """
     data = json_body()
     if data is None:
         return jsonify({'error': 'Send the settings as JSON'}), 400
-    unknown = set(data) - set(labs.HOSTING)
+    unknown = set(data) - set(labs.HOSTING) - {'ror'}
     if unknown:
         return jsonify({'error': f'Not a hosting setting: {", ".join(sorted(unknown))}'}), 400
     changes = {}
+    if 'ror' in data:
+        try:
+            identifiers.clean_ror(str(data['ror'] or ''))
+        except ValueError as exc:
+            return jsonify({'error': str(exc)}), 400
     for key, value in data.items():
+        if key == 'ror':
+            continue
         if value is None:
             changes[key] = None
         elif key == 'public_url':
@@ -1380,6 +1494,8 @@ def change_hosting(account):
             return jsonify({'error': f'{key} is true or false'}), 400
     for key, value in changes.items():
         labs.set_hosting(key, value)
+    if 'ror' in data:
+        labs.set_institution_ror(str(data['ror'] or ''))
     return jsonify({'settings': _hosting_settings()})
 
 
@@ -1441,6 +1557,136 @@ def change_terminal_networks(account):
 # ---------------------------------------------------------------------------
 # The rest
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Add-ons: programs on people's own computers that send work into the suite
+# (addons.py). Pairing needs no sign-in from the program; the person connects
+# it here, signed in.
+# ---------------------------------------------------------------------------
+
+def _signed_in_fully():
+    """The person, or the answer to send back: nobody signed in, or a password still to choose."""
+    account = signed_in_account()
+    if account is None:
+        return None, (jsonify({'error': 'Sign in first'}), 401)
+    if must_change():
+        return None, (jsonify({'error': 'Choose a new password first, under My account'}), 403)
+    return account, None
+
+
+@app.route('/api/addons/pair/start', methods=['POST'])
+def addon_pair_start():
+    """A program asks to be connected: {addon, device}. It shows the code; the person connects it."""
+    data = json_body()
+    if data is None:
+        return jsonify({'error': 'Send {addon, device} as JSON'}), 400
+    try:
+        started = addons.start_pairing(str(data.get('addon') or ''), str(data.get('device') or ''), client_address())
+    except LookupError as exc:
+        return jsonify({'error': str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except OverflowError as exc:
+        return jsonify({'error': str(exc)}), 429
+    code = started['code']
+    started['connect_url'] = f'{PREFIX}/addons/connect?code={quote(code)}'
+    response = jsonify(started)
+    response.headers['Cache-Control'] = 'no-store'
+    return response, 201
+
+
+@app.route('/api/addons/pair/poll', methods=['POST'])
+def addon_pair_poll():
+    """
+    The program, waiting: {pairing} (its secret). 202 while waiting; 200 with the
+    token once connected (the only time it is given); 403, 410 or 404 otherwise.
+    """
+    data = json_body()
+    if data is None:
+        return jsonify({'error': 'Send {pairing} as JSON'}), 400
+    result = addons.poll(str(data.get('pairing') or ''), account_stamp)
+    status = {'pending': 202, 'connected': 200, 'denied': 403, 'expired': 410}.get(result['status'], 404)
+    response = jsonify(result)
+    response.headers['Cache-Control'] = 'no-store'
+    return response, status
+
+
+@app.route('/addons/connect')
+def addon_connect_page():
+    if signed_in_account() is None:
+        return redirect(f"{PREFIX}/login?next={quote(PREFIX + '/addons/connect?' + request.query_string.decode(), safe='/')}")
+    if must_change():
+        return redirect(f'{PREFIX}/#account')
+    return send_file(PAGES / 'connect.html', max_age=0)
+
+
+@app.route('/api/addons/pairings/<code>')
+def addon_pairing(code):
+    """What the person is asked to connect, by the code the program shows."""
+    _, refused = _signed_in_fully()
+    if refused:
+        return refused
+    found = addons.pairing(code)
+    if found is None:
+        return jsonify({'error': 'That code has expired or was already used. Start connecting again in the program.'}), 404
+    return jsonify({'pairing': found})
+
+
+@app.route('/api/addons/pairings/<code>', methods=['POST'])
+def addon_pairing_decide(code):
+    """{connect: true} connects the computer to this person's account; false refuses it."""
+    account, refused = _signed_in_fully()
+    if refused:
+        return refused
+    data = json_body()
+    if data is None or not isinstance(data.get('connect'), bool):
+        return jsonify({'error': 'Send {connect: true or false} as JSON'}), 400
+    if account['username'] in labs.teaching_accounts():
+        return jsonify({'error': 'A shared teaching account cannot connect add-ons'}), 403
+    try:
+        found = addons.decide(code, account['username'], data['connect'])
+    except LookupError as exc:
+        return jsonify({'error': str(exc)}), 404
+    return jsonify({'ok': True, 'connected': data['connect'], 'pairing': found})
+
+
+@app.route('/api/addons')
+def addon_list():
+    """The add-ons the lab may use, this person's connected computers, and (for an administrator) all of them."""
+    account, refused = _signed_in_fully()
+    if refused:
+        return refused
+    is_admin = bool(account['is_admin'])
+    return jsonify({'addons': addons.listed(include_off=is_admin), 'devices': addons.devices(account['username']),
+                    'can_manage': is_admin,
+                    'teaching': account['username'] in labs.teaching_accounts()})
+
+
+@app.route('/api/addons/devices/<device_id>', methods=['DELETE'])
+def addon_disconnect(device_id):
+    account, refused = _signed_in_fully()
+    if refused:
+        return refused
+    try:
+        return jsonify(addons.disconnect(account['username'], device_id))
+    except LookupError as exc:
+        return jsonify({'error': str(exc)}), 404
+
+
+@app.route('/api/admin/addons/<addon_id>', methods=['PUT'])
+@require_admin
+def addon_turn_on_off(account, addon_id):
+    """{enabled}: whether the lab may use this add-on. Off stops every connected computer's token at once."""
+    data = json_body()
+    if data is None or not isinstance(data.get('enabled'), bool):
+        return jsonify({'error': 'Send {enabled: true or false} as JSON'}), 400
+    try:
+        addon = addons.set_enabled(addon_id, data['enabled'], account['username'])
+    except LookupError as exc:
+        return jsonify({'error': str(exc)}), 404
+    labs.log_access(account['username'], f"turned {addon['name']} {'on' if data['enabled'] else 'off'}")
+    return jsonify({'addon': addon})
+
 
 @app.route('/style.css')
 def stylesheet():

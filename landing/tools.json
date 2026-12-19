@@ -49,7 +49,8 @@
       "points": [
         "Start a day; pages, labels and links between them",
         "Protocols with active tables that scale, calculate and tick off",
-        "MoClo reactions and plasmid links that open in the editor"
+        "MoClo reactions and plasmid links that open in the editor",
+        "Kept in step with your notebook in RSpace, when you connect it"
       ],
       "health": "/notebook/health",
       "status": "live"
@@ -65,7 +66,8 @@
       "points": [
         "Lines, seed lots and every plant sown, with their pedigree",
         "Sow, harvest, cross and select; segregation tests on selection plates",
-        "Biosafety and stock center details; storage locations, labels with QR codes, links from the notebook"
+        "Biosafety and stock center details; storage locations, labels with QR codes, links from the notebook",
+        "Kept in step with RSpace's inventory, when the lab is connected to it"
       ],
       "health": "/seeds/health",
       "status": "live"
@@ -77,12 +79,12 @@
       "image": "/account/icons/stocks.svg",
       "colour": "#3d6a96",
       "href": "/stocks/",
-      "summary": "The lab's glycerol stocks, primers, chemicals, antibodies and plant material, numbered per lab, the lab's order list, and a copy in eLabJournal.",
+      "summary": "The lab's glycerol stocks, primers, chemicals, antibodies and plant material, numbered per lab, the lab's order list, kept in step with RSpace or copied to eLabJournal.",
       "points": [
         "Glycerol stocks made when a plasmid is confirmed by sequencing; primers searchable by any piece of sequence",
         "Chemicals with CAS number, room and safety data sheet; antibodies with producer and product number",
         "Plant material in tubes, a box of them at once; orders: anyone asks, the lab admin orders",
-        "Copied to eLabJournal's inventory and storage; labels with QR codes, links from the notebook"
+        "Kept in step with RSpace's inventory, or copied to eLabJournal's; labels with QR codes, links from the notebook"
       ],
       "health": "/stocks/health",
       "manifest": "/stocks/suite-manifest.json",
