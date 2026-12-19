@@ -39,10 +39,11 @@ function alertBox(message, kind = 'bad') { $('alert').replaceChildren(el('div', 
 
 const SCOPES = { 'notebook:append': 'Add entries to your notebook. It cannot read, change or delete anything already there, nor open any other tool.' };
 
-function askForCode(message) {
+function askForCode(message, typed) {
   const input = el('input', { id: 'code', autocomplete: 'off', placeholder: 'KX4Q-7MZP', maxlength: 12, required: true });
+  input.value = typed || '';                  // a mistyped code stays, to be corrected
   const form = el('form', {},
-    el('p', { class: 'hint' }, message || 'Type the code the program shows.'),
+    message ? el('div', { class: 'alert bad' }, message) : el('p', { class: 'hint' }, 'Type the code the program shows.'),
     el('div', { class: 'field' }, el('label', { for: 'code' }, 'Code'), input),
     el('button', { class: 'btn wide', type: 'submit' }, 'Look it up'));
   form.addEventListener('submit', (e) => {
@@ -79,7 +80,7 @@ async function load(code) {
     const res = await fetch(`api/addons/pairings/${encodeURIComponent(code)}`, { cache: 'no-store' });
     const body = await res.json().catch(() => ({}));
     if (res.status === 401) { location.href = `login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
-    if (!res.ok) { askForCode(body.error); return; }
+    if (!res.ok) { askForCode(body.error || `Failed (${res.status})`, code); return; }
     found = body.pairing;
   } catch (err) { alertBox(err.message); return; }
   const yes = el('button', { class: 'btn', type: 'button' }, `Connect ${found.addon.name}`);

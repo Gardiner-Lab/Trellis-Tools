@@ -53,4 +53,8 @@ test("failures in words", () => {
   assert.match(L.explain(401, {}, "https://s"), /connect again/);
   assert.match(L.explain(404, {}, "https://s"), /does not offer add-ons/);
   assert.equal(L.explain(400, { error: "That page cannot take entries" }), "That page cannot take entries");
+  // Turned off for the lab: the suite's words, not "connect again".
+  assert.equal(L.explain(401, { error: "Zotero is turned off for this lab by an administrator.", reconnect: false }),
+    "Zotero is turned off for this lab by an administrator.");
+  assert.equal(L.explain(404, { error: "No such add-on, or it is turned off" }, "https://s"), "No such add-on, or it is turned off");
 });

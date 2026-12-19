@@ -79,6 +79,7 @@
     <a href="#cross">8 A cross with another lab</a>
     <a href="#back">9 Following the thread back</a>
     <a href="#sharing">Sharing</a>
+    <a href="#addons">Add-ons: Zotero and Trellis Cam</a>
     <a href="#habits">The habits that make it work</a>
     <a href="#kept">What is kept, and where</a>
   </nav>
@@ -264,6 +265,51 @@
     <h3>Beyond the suite</h3>
     <p>Where the university keeps its own inventory, Lab Stocks copies your stocks to <b>eLabJournal</b> and
        takes back what changed there, so the institutional record stays right without anyone typing twice.</p>
+  </section>
+
+  <section id="addons">
+    <h2>Add-ons: Zotero and Trellis Cam</h2>
+    <p>Some work happens in programs on your own computer. An <b>add-on</b> connects such a program to your
+       account, so what you make there goes straight into your notebook: references from Zotero, timelapses and
+       graphs from the Trellis Cam app, each with where the full data is kept and how it was made. A connected
+       program can only <i>add</i> to your notebook: it cannot read it. You see the add-ons your lab uses, and
+       every computer you have connected, under <a href="/account/#addons">My account → Add-ons</a>.</p>
+
+    <h3 id="zotero">Install the Zotero plugin</h3>
+    <p>You need <a href="https://www.zotero.org/download/" target="_blank" rel="noopener">Zotero</a> 7 or later
+       on your computer.</p>
+    <ol>
+      <li><b>Download the plugin.</b> Open <a href="/account/#addons">My account → Add-ons</a> and choose
+          <b>Download the plugin</b> on the Zotero card. Your browser saves a file called
+          <code>trellis-zotero-….xpi</code>, usually in Downloads.</li>
+      <li><b>Install it in Zotero.</b> In Zotero choose <b>Tools → Plugins</b>, then the gear menu at the top
+          right, <b>Install Plugin From File…</b>, and choose the file.</li>
+      <li><b>Connect it.</b> Open Zotero's settings (<b>Zotero → Settings</b> on a Mac, <b>Edit → Settings</b>
+          on Windows) and choose <b>Trellis notebook</b> in the list on the left. Type the address of Trellis
+          Tools, as it is in your browser, and choose <b>Connect</b>.</li>
+      <li><b>Confirm the code.</b> Zotero shows a code such as <code>KX4Q-7MZP</code>. Choose <b>Open the page to
+          confirm it</b>, check that the code and your computer's name are the ones Zotero shows, and choose
+          <b>Connect Zotero</b>. Zotero says <i>Connected</i> by itself a few seconds later.</li>
+    </ol>
+    <p><b>Sending references.</b> Select one or more references in Zotero, right-click, and choose <b>Send to
+       Trellis notebook…</b>, or <b>…with my notes</b> to bring your notes on them too. Pick today's page or one
+       of yours, add a line about why they matter if you like, and they appear at the end of that page: in your
+       Zotero citation style (Zotero's settings, <b>Export</b>), with a link to each paper, and with a
+       <code>references.json</code> file that any reference manager can import.</p>
+    <p><b>If Zotero says it does not trust the certificate</b>, your lab's Trellis Tools uses its own certificate,
+       which this computer does not know yet. Ask whoever looks after Trellis Tools for the lab certificate (it is
+       also at <code>/lab-suite-ca.crt</code> on the same address), install it on your computer (on a Mac:
+       open it, add it to the <i>System</i> keychain and set it to <i>Always Trust</i>; on Windows: open it and
+       install it under <i>Trusted Root Certification Authorities</i>), restart Zotero and connect again.</p>
+    <p><b>To stop it</b>, choose <b>Disconnect</b> in Zotero's settings, and disconnect that computer under
+       <a href="/account/#addons">Add-ons</a> too, which stops its key at once. To remove the plugin, use
+       <b>Tools → Plugins</b> in Zotero.</p>
+
+    <h3 id="trellis-cam">Trellis Cam</h3>
+    <p>The Trellis Cam desktop app connects the same way: in the app's library, under <b>Lab notebook</b>, type
+       the address and choose <b>Connect</b>, then confirm the code. Each dataset then has a <b>Lab notebook</b>
+       tab to send its timelapses (as a small preview: the full video stays on the computer), graphs and
+       statistics, with the code that made them.</p>
   </section>
 
   <section id="habits">

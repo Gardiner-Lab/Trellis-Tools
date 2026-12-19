@@ -15,7 +15,7 @@
     const p = s.pairing;
     const waiting = Boolean(p && p.status === "waiting");
     $("trellis-zotero-status").textContent = s.connected
-      ? `Connected as ${s.username} to ${s.suite}, as “${s.device}”.`
+      ? `Connected as ${s.username} to ${s.suite}, from this computer (${s.device}).`
       : waiting ? `Connecting to ${p.suite}…` : "Not connected.";
     const error = lastError || (p && !waiting && p.error) || "";
     $("trellis-zotero-error").textContent = error;

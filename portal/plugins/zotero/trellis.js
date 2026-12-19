@@ -181,12 +181,12 @@ var Trellis = {
     const suite = TrellisLib.normaliseSuite(address);
     const device = this.computerName();
     const { status, data } = await this.request(suite, "POST", "/account/api/addons/pair/start",
-      { json: { addon: TrellisLib.ADDON_ID, device: `Zotero on ${device}` } });
+      { json: { addon: TrellisLib.ADDON_ID, device } });     // the suite says "Zotero on <computer>" itself
     if (status !== 201) throw new Error(TrellisLib.explain(status, data, suite));
     this.pref("lastSuite", suite);
     const pairing = { suite, code: data.code, connectURL: suite + data.connect_url, secret: data.pairing,
       status: "waiting", error: null, expires: Date.now() + 1000 * (data.expires_in || 600),
-      interval: 1000 * Math.max(1, data.interval || 3), device: `Zotero on ${device}` };
+      interval: 1000 * Math.max(1, data.interval || 3), device };
     if (this.pairing) this.pairing.status = "cancelled";
     this.pairing = pairing;
     this.changed();

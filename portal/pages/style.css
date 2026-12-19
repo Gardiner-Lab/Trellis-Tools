@@ -86,7 +86,7 @@ td.actions .btn + .btn { margin-left: .35rem; }
    scrolls itself; a tool's page fills it edge to edge. */
 body.dashboard { height: 100vh; display: flex; flex-direction: column; }
 body.dashboard main { flex: 1; min-height: 0; overflow-y: auto; display: block; }
-body.dashboard main > .panel:not([hidden]) { display: grid; gap: 1.25rem; padding: 1.5rem 0 3rem; }
+body.dashboard main > .panel:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1.5rem 0 3rem; }
 body.dashboard.framed main { max-width: none; padding: 0; overflow: hidden; }
 body.dashboard.framed main > .panel:not([hidden]) { display: block; padding: 0; height: 100%; }
 .tool-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }

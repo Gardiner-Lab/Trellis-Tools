@@ -332,6 +332,16 @@ def poll(secret: str, stamp_of: Callable[[str], Optional[str]]) -> dict:
 # Tokens
 # ---------------------------------------------------------------------------
 
+def turned_off(token: str) -> Optional[str]:
+    """The add-on's name, when this token is still good but the lab has turned its add-on off."""
+    if not token.startswith(TOKEN_PREFIX) or len(token) > 200:
+        return None
+    with labs.connect() as conn:
+        row = conn.execute('SELECT t.addon_id, a.name, a.enabled FROM addon_tokens t JOIN addons a ON a.id = t.addon_id '
+                           'WHERE t.token_hash = ? AND t.revoked_at IS NULL', (_hash(token),)).fetchone()
+    return (row['name'] or row['addon_id']) if row is not None and not row['enabled'] else None
+
+
 def identify(token: str, method: str, path: str, address: str,
              stamp_of: Callable[[str], Optional[str]]) -> Optional[dict]:
     """

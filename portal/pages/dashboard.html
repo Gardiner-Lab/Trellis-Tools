@@ -594,7 +594,7 @@ const addonsTab = {
           addon.requires.map((r, i) => [i ? ', ' : '', r.url ? el('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.name) : r.name,
             r.optional ? ' (optional' : '', r.why ? `${r.optional ? ', ' : ' ('}${r.why})` : r.optional ? ')' : ''])) : null,
         addon.status === 'available' && addon.enabled && addon.download ? el('div', {},
-          el('ol', { class: 'hint' }, addon.install.map((step) => el('li', {}, step))),
+          el('ol', { class: 'hint', style: 'padding-left: 1.4rem' }, addon.install.map((step) => el('li', {}, step))),
           el('p', {}, el('a', { class: 'btn small', href: addon.download, download: '' }, 'Download the plugin'),
             ' ', el('span', { class: 'hint' }, 'Then connect it: it shows a code, and you confirm it on a page here.'))) : null,
         addon.status === 'available' && addon.enabled && !addon.download ? el('p', { class: 'hint' }, `To connect it, choose “Connect” in ${addon.name} `
@@ -626,7 +626,7 @@ const addonsTab = {
       ...data.addons.map(card),
       others.length ? el('div', { class: 'card' }, el('h2', {}, 'Other connected computers'),
         el('p', { class: 'hint' }, 'Of add-ons the lab no longer uses: they do nothing now.'),
-        others.map((d) => el('p', {}, `${d.addon} on ${d.device} `, el('button', { class: 'btn small secondary', type: 'button',
+        others.map((d) => el('p', {}, `${d.addon_name || d.addon} on ${d.device} `, el('button', { class: 'btn small secondary', type: 'button',
           onclick: () => act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this) }, 'Disconnect')))) : '');
   },
 };

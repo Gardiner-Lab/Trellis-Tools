@@ -84,9 +84,10 @@ var TrellisLib = {
 
   /** Words for a failed request: what to check, then what went wrong. */
   explain(status, data, suite) {
+    if (status === 401 && data && data.reconnect === false && data.error) return data.error;   // turned off for the lab
     if (status === 401) return "Zotero is not connected to your notebook any more: connect again in Zotero's settings (Trellis notebook).";
     if (status === 403) return (data && data.error) || "Your notebook refused this.";
-    if (status === 404) return `${suite} does not offer add-ons: is it Trellis Tools, and up to date?`;
+    if (status === 404) return (data && data.error) || `${suite} does not offer add-ons: is it Trellis Tools, and up to date?`;
     return (data && data.error) || `The notebook answered ${status}.`;
   },
 };
