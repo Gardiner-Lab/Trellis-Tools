@@ -7,6 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Add-ons**: programs on people's own computers (first, the Trellis Cam desktop app) can be connected to
+  their account and send work into their notebook. A new *Add-ons* tab on the dashboard lists the add-ons the
+  lab may use, each person's connected computers (each can be disconnected), and, for administrators,
+  whether the lab may use each add-on at all. Connecting works like signing in a television: the program
+  shows a code, the person confirms it at `/account/addons/connect`, and the program is given a token for
+  that computer alone (portal/addons.py; the list is portal/addons.json). The proxy lets a token through
+  only to the exact notebook paths its scope names (`/notebook/api/addons/…`), passing the method to the
+  check (`X-Original-Method`) and naming the add-on to the tool (`X-Suite-Addon`). A token stops working
+  when the computer is disconnected, the add-on is turned off, the person's password changes, or their
+  account is archived or removed. Connecting and disconnecting are in the access log. Asking for a code and
+  confirming one are limited per address as signing in is. Needs Lab Notebook with add-on entries.
 
 ## [2.95.0] - 2026-12-16
 ### Changed

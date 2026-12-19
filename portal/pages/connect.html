@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Connect an add-on · Trellis Tools</title>
+<!-- Served at /account/addons/connect: links and calls are the dashboard's, one folder up. -->
+<base href="/account/">
+<link rel="icon" type="image/svg+xml" href="trellis.svg">
+<link rel="stylesheet" href="trellis.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="tt centred">
+<main class="card">
+  <h1><img class="brand" src="trellis.svg" alt=""> Connect an add-on</h1>
+  <div id="alert" role="alert"></div>
+  <div id="body"><p class="hint">Looking up the code…</p></div>
+  <div class="foot"><a href="./#addons">Your add-ons and connected computers</a></div>
+</main>
+<script>
+/*
+ * A program on someone's computer (the Trellis Cam app, the Zotero plugin) asked to be
+ * connected to their account and shows a code. Here, signed in, they check the code
+ * and the computer's name are theirs and connect it, or refuse (portal/addons.py).
+ */
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'class') node.className = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) if (child != null) node.append(child);
+  return node;
+}
+function alertBox(message, kind = 'bad') { $('alert').replaceChildren(el('div', { class: `alert ${kind}` }, message)); }
+
+const SCOPES = { 'notebook:append': 'Add entries to your notebook. It cannot read, change or delete anything already there, nor open any other tool.' };
+
+function askForCode(message) {
+  const input = el('input', { id: 'code', autocomplete: 'off', placeholder: 'KX4Q-7MZP', maxlength: 12, required: true });
+  const form = el('form', {},
+    el('p', { class: 'hint' }, message || 'Type the code the program shows.'),
+    el('div', { class: 'field' }, el('label', { for: 'code' }, 'Code'), input),
+    el('button', { class: 'btn wide', type: 'submit' }, 'Look it up'));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    history.replaceState(null, '', `addons/connect?code=${encodeURIComponent(input.value.trim())}`);
+    load(input.value.trim());
+  });
+  $('body').replaceChildren(form);
+  input.focus();
+}
+
+async function decide(code, connect, buttons) {
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    const res = await fetch(`api/addons/pairings/${encodeURIComponent(code)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connect }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `Failed (${res.status})`);
+    $('alert').replaceChildren();
+    $('body').replaceChildren(connect
+      ? el('div', { class: 'alert good' }, `Connected. Go back to ${body.pairing.addon.name} on ${body.pairing.device}: `
+        + 'it carries on by itself in a few seconds. You can disconnect it at any time from your add-ons.')
+      : el('div', { class: 'alert warn' }, 'Refused. That computer is not connected to your account.'));
+  } catch (err) {
+    alertBox(err.message);
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+async function load(code) {
+  if (!code) { askForCode(); return; }
+  let found;
+  try {
+    const res = await fetch(`api/addons/pairings/${encodeURIComponent(code)}`, { cache: 'no-store' });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) { location.href = `login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+    if (!res.ok) { askForCode(body.error); return; }
+    found = body.pairing;
+  } catch (err) { alertBox(err.message); return; }
+  const yes = el('button', { class: 'btn', type: 'button' }, `Connect ${found.addon.name}`);
+  const no = el('button', { class: 'btn secondary', type: 'button' }, 'This is not mine');
+  yes.addEventListener('click', () => decide(found.code, true, [yes, no]));
+  no.addEventListener('click', () => decide(found.code, false, [yes, no]));
+  $('body').replaceChildren(
+    el('p', {}, el('b', {}, found.addon.name), ' on ', el('b', {}, found.device), ' asks to be connected to your account.'),
+    el('dl', { class: 'facts' },
+      el('dt', {}, 'Code'), el('dd', {}, el('span', { class: 'code' }, found.code)),
+      el('dt', {}, 'Computer'), el('dd', {}, found.device),
+      el('dt', {}, 'It may'), el('dd', {}, found.addon.scopes.map((s) => SCOPES[s] || s).join(' ')),
+      found.addon.sends.length ? [el('dt', {}, 'It sends'), el('dd', {}, found.addon.sends.join(', '))] : null),
+    el('div', { class: 'alert warn' }, 'Connect it only if you started this on your own computer just now and the code '
+      + 'matches the one the program shows. Someone who sent you this link could otherwise put entries in your notebook.'),
+    el('div', { class: 'add-row' }, yes, no));
+}
+
+load(new URLSearchParams(location.search).get('code') || '');
+</script>
+</body>
+</html>

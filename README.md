@@ -354,6 +354,36 @@ running/unavailable dot on each card.
 Anything listed under `planned` is shown as a greyed-out card, which is a
 convenient way to signal what is coming.
 
+## Add-ons
+
+A tool runs inside the suite; an add-on runs on someone's own computer, inside
+another program, and sends what it made there into their notebook (the Trellis
+Cam desktop app first; Zotero is listed as coming). The suite's add-ons are in
+`portal/addons.json`; each person sees them, and the computers they have
+connected, on the dashboard's **Add-ons** tab, where administrators also choose
+which ones the lab may use.
+
+Connecting a computer needs no password in the program:
+
+1. The program asks for a code: `POST /account/api/addons/pair/start` with
+   `{"addon": "trellis-cam", "device": "<computer name>"}`. It gets a secret
+   of its own (`pairing`), a code such as `KX4Q-7MZP` to show, and
+   `connect_url`, to open in the browser.
+2. The person, signed in, checks the code and the computer's name at
+   `/account/addons/connect?code=…` and connects it (or refuses it).
+3. The program asks every few seconds, `POST /account/api/addons/pair/poll`
+   with `{"pairing": …}`: 202 while waiting, then 200 with its token, once.
+
+It then sends `Authorization: Bearer <token>` to the notebook's add-on routes
+(`/notebook/api/addons/…`, see the Lab Notebook's README). The sign-in check
+accepts a token for exactly the methods and paths its scope names
+(`SCOPE_ROUTES` in `portal/addons.py`) and nowhere else, and tells the tool
+which add-on is calling in `X-Suite-Addon`. Only a hash of each token is
+kept. A token stops working when its computer is disconnected, the add-on is
+turned off, the person's password changes, or their account is archived or
+removed. An add-on that needs a new scope gets it in `SCOPE_ROUTES` and in its
+`addons.json` entry, and its tool adds the routes.
+
 ## A teaching demo
 
 `make demo` makes a demo chair group with two labs and two shared accounts

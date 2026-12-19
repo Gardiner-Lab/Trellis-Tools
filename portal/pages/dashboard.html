@@ -483,6 +483,66 @@ const terminalTab = {
   },
 };
 
+/* --- Add-ons --------------------------------------------------------------- */
+
+/*
+ * Programs on people's own computers that send work into the suite (portal/addons.py):
+ * the add-ons the lab may use, this person's connected computers (each can be
+ * disconnected), and for an administrator, which add-ons the lab may use at all.
+ */
+const addonsTab = {
+  id: 'addons', title: 'Add-ons', glyph: 'link', section: 'me',
+  async show(panel) {
+    let data;
+    try { data = await api('GET', 'api/addons'); } catch (err) {
+      panel.replaceChildren(el('div', { class: 'alert bad' }, err.message));
+      return;
+    }
+    const names = Object.fromEntries(data.addons.map((a) => [a.id, a.name]));
+    const card = (addon) => {
+      const mine = data.devices.filter((d) => d.addon === addon.id);
+      return el('div', { class: 'card' },
+        el('h2', {}, addon.glyph ? el('img', { class: 'tt-glyph', src: `glyphs/${addon.glyph}.svg`, alt: '' }) : null, ' ', addon.name,
+          addon.status === 'coming' ? el('span', { class: 'hint' }, ' · coming soon') : null,
+          !addon.enabled ? el('span', { class: 'hint' }, ' · turned off for the lab') : null),
+        el('p', {}, addon.summary),
+        addon.sends.length ? el('p', { class: 'hint' }, 'Sends: ', addon.sends.join(', ')) : null,
+        addon.requires.length ? el('p', { class: 'hint' }, 'Needs on your computer: ',
+          addon.requires.map((r, i) => [i ? ', ' : '', r.url ? el('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.name) : r.name,
+            r.optional ? ' (optional' : '', r.why ? `${r.optional ? ', ' : ' ('}${r.why})` : r.optional ? ')' : ''])) : null,
+        addon.status === 'available' && addon.enabled ? el('p', { class: 'hint' }, `To connect it, choose “Connect to Trellis” in ${addon.name} `
+          + 'on your computer: it shows a code and opens a page here to confirm it.'
+          + (addon.homepage ? ' ' : ''), addon.homepage ? el('a', { href: addon.homepage, target: '_blank', rel: 'noopener' }, 'Where to get it') : null) : null,
+        mine.length ? el('table', { class: 'table' },
+          el('thead', {}, el('tr', {}, el('th', {}, 'Computer'), el('th', {}, 'Connected'), el('th', {}, 'Last used'), el('th', {}))),
+          el('tbody', {}, mine.map((d) => el('tr', {},
+            el('td', {}, d.device), el('td', {}, euDate(d.created_at)), el('td', {}, d.last_used_at ? euDate(d.last_used_at) : 'not yet'),
+            el('td', {}, el('button', { class: 'btn small secondary', type: 'button',
+              onclick: () => { if (confirm(`Disconnect ${addon.name} on ${d.device}? It stops working there at once.`)) {
+                act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this); } } }, 'Disconnect'))))))
+          : null,
+        data.can_manage ? el('label', { class: 'toggle' },
+          el('input', { type: 'checkbox', checked: addon.enabled,
+            onchange: (e) => act(api('PUT', `api/admin/addons/${encodeURIComponent(addon.id)}`, { enabled: e.target.checked }),
+              e.target.checked ? `${addon.name} is on for the lab.` : `${addon.name} is off: its connected computers stop working.`, this) }),
+          'The lab may use it', el('span', { class: 'hint' }, '(administrators)')) : null);
+    };
+    const others = data.devices.filter((d) => !names[d.addon]);
+    panel.replaceChildren(
+      el('div', { class: 'card' },
+        el('h2', {}, 'Add-ons'),
+        el('p', { class: 'hint' }, 'Add-ons connect programs on your own computer to Trellis Tools, so what you make there '
+          + '(a graph and the code that drew it, a timelapse, a citation) goes into your notebook. Each computer you connect is '
+          + 'listed here and can be disconnected. A connected add-on can only add to your notebook: it cannot read it.'),
+        data.teaching ? el('div', { class: 'alert warn' }, 'This is a shared teaching account: it cannot connect add-ons.') : null),
+      data.addons.map(card),
+      others.length ? el('div', { class: 'card' }, el('h2', {}, 'Other connected computers'),
+        el('p', { class: 'hint' }, 'Of add-ons the lab no longer uses: they do nothing now.'),
+        others.map((d) => el('p', {}, `${d.addon} on ${d.device} `, el('button', { class: 'btn small secondary', type: 'button',
+          onclick: () => act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this) }, 'Disconnect')))) : null);
+  },
+};
+
 /* --- Labs ------------------------------------------------------------------ */
 
 const labsTab = {
@@ -960,7 +1020,7 @@ async function copyText(code) {
   }
   showWho();
   // Signed in with the default password: only My account, to change it.
-  const own = me.must_change ? [accountTab] : [accountTab, labsTab, usersTab, accessTab, hostingTab, terminalTab].filter((t) => allowed(t.roles));
+  const own = me.must_change ? [accountTab] : [accountTab, addonsTab, labsTab, usersTab, accessTab, hostingTab, terminalTab].filter((t) => allowed(t.roles));
   const fromTools = me.must_change ? [] : (await toolTabs()).map(frameTab);
   // Your own things first, then administration; the suite's tabs lead each.
   tabs = [...own, ...fromTools].sort((a, b) =>
