@@ -8,7 +8,12 @@
 
    A reference goes as the person's Quick Copy style formats it (Zotero settings: Export), with its
    data as CSL-JSON, its DOI or URL, and, if asked, their notes on it. Nothing is sent but what the
-   person chose; Zotero talks to no address but their suite. */
+   person chose; Zotero talks to no address but their suite.
+
+   The notebook's Cite button searches the library from the page, as Word's Zotero button does: the
+   page asks Zotero's own web server on this computer (127.0.0.1:23119, the one Zotero's browser
+   connector uses) at /trellis/…. Those answer only the notebook Zotero is connected to, and only
+   read: search, and format the papers chosen. The library never goes to the suite; what is cited does. */
 "use strict";
 
 var Trellis = {
@@ -52,9 +57,92 @@ var Trellis = {
         ],
       });
     }
+    this.openEndpoints();
+  },
+
+  /* --- the Cite button: answering the notebook's page ------------------------------------- */
+
+  ENDPOINTS: { "/trellis/hello": "hello", "/trellis/search": "search", "/trellis/cite": "cite" },
+
+  openEndpoints() {
+    if (!Zotero.Server || !Zotero.Server.Endpoints) return;
+    for (const [path, name] of Object.entries(this.ENDPOINTS)) {
+      const self = this;
+      const Endpoint = function () {};
+      Endpoint.prototype = {
+        supportedMethods: ["GET"],
+        // Zotero refuses web pages unless an endpoint lets them in; this one checks which page it is itself.
+        allowRequestsFromUnsafeWebContent: true,
+        init(req) { return self.answerPage(name, req); },
+      };
+      Zotero.Server.Endpoints[path] = Endpoint;
+    }
+  },
+
+  closeEndpoints() {
+    if (!Zotero.Server || !Zotero.Server.Endpoints) return;
+    for (const path of Object.keys(this.ENDPOINTS)) delete Zotero.Server.Endpoints[path];
+  },
+
+  /** A page's request: [status, headers, JSON]. Only the connected notebook's page is answered. */
+  async answerPage(name, req) {
+    const origin = String((req.headers && req.headers.origin) || "");
+    const [ok, why] = TrellisLib.pageAllowed(origin, this.pref("suite") || "");
+    const reply = (status, body) => [status, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      Vary: "Origin",
+      // The page may read the answer, so it can say what is wrong; only its own notebook gets anything else.
+      ...(origin ? { "Access-Control-Allow-Origin": origin } : {}),
+    }, JSON.stringify(body)];
+    if (!ok) return reply(403, { error: why });
+    try {
+      if (name === "hello") return reply(200, { username: this.pref("username") || "", zotero: Zotero.version, plugin: this.version });
+      if (name === "search") return reply(200, await this.search(req.searchParams.get("q") || ""));
+      return reply(200, { refs: await this.cite(req.searchParams.get("keys") || "") });
+    } catch (e) {
+      Zotero.logError(e);
+      return reply(400, { error: e.message || String(e) });
+    }
+  },
+
+  /** The papers (not notes or attachments) matching what was typed, in every library: newest first. */
+  async search(text) {
+    text = String(text).trim().slice(0, 200);
+    let ids = [];
+    for (const lib of Zotero.Libraries.getAll()) {
+      if (!["user", "group"].includes(lib.libraryType)) continue;
+      const s = new Zotero.Search({ libraryID: lib.libraryID });
+      if (text) s.addCondition("quicksearch-titleCreatorYear", "contains", text);
+      for (const type of ["attachment", "note", "annotation"]) s.addCondition("itemType", "isNot", type);
+      ids = ids.concat(await s.search());
+    }
+    const items = (await Zotero.Items.getAsync(ids)).filter((i) => i && i.isRegularItem() && !i.deleted);
+    // Newest first; added in the same second, the one made later (the higher id) first.
+    items.sort((a, b) => String(b.dateAdded).localeCompare(String(a.dateAdded)) || b.id - a.id);
+    return {
+      results: items.slice(0, TrellisLib.MAX_RESULTS).map((item) => TrellisLib.searchResult(
+        Zotero.Utilities.Item.itemToCSLJSON(item), `${item.libraryID}-${item.key}`)),
+      more: Math.max(0, items.length - TrellisLib.MAX_RESULTS),
+    };
+  },
+
+  /** The papers chosen, each in the person's style, with its data, link and how the text cites it. */
+  async cite(keys) {
+    const wanted = TrellisLib.parseKeys(keys);
+    const items = [];
+    for (const k of wanted) {
+      const item = await Zotero.Items.getByLibraryAndKeyAsync(k.libraryID, k.itemKey);
+      if (!item || !item.isRegularItem()) throw new Error("That paper is no longer in your Zotero library.");
+      items.push(item);
+    }
+    return this._refs(items, false).map((ref, n) => ({
+      key: wanted[n].key, label: TrellisLib.citeLabel(ref.csl), html: ref.html, csl: ref.csl, url: TrellisLib.linkFor(ref.csl),
+    }));
   },
 
   unregister() {
+    this.closeEndpoints();
     if (this.menuID && Zotero.MenuManager) Zotero.MenuManager.unregisterMenu(this.menuID);
     if (this.pairing) this.pairing.status = "cancelled";
   },

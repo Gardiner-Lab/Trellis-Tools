@@ -180,6 +180,61 @@ async function run() {
   await T.send(win, [nt], false);
   note("only a note chosen: says to choose references", /Choose one or more references/.test(alerts.at(-1)), alerts.at(-1));
 
+  // The Cite button's side: Zotero's web server, answering the connected notebook's page only.
+  const port = Zotero.Prefs.get("httpServer.port");
+  const ask = async (path, origin) => {
+    // As a page would: through the real server, with an Origin (set on a raw socket: chrome code cannot fake it).
+    const answer = await new Promise((resolve, reject) => {
+      const sts = Cc["@mozilla.org/network/socket-transport-service;1"].getService(Ci.nsISocketTransportService);
+      const t = sts.createTransport([], "127.0.0.1", port, null, null);
+      const out = t.openOutputStream(Ci.nsITransport.OPEN_BLOCKING, 0, 0);
+      const req = `GET ${path} HTTP/1.0\r\nHost: 127.0.0.1:${port}\r\nUser-Agent: Mozilla/5.0 test\r\n`
+        + (origin ? `Origin: ${origin}\r\n` : "") + "\r\n";
+      out.write(req, req.length);
+      const input = t.openInputStream(0, 0, 0);
+      const pump = Cc["@mozilla.org/network/input-stream-pump;1"].createInstance(Ci.nsIInputStreamPump);
+      pump.init(input, 0, 0, true);
+      let bytes = "";
+      pump.asyncRead({
+        onStartRequest() {},
+        onDataAvailable(r, stream, off, count) {
+          const bin = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
+          bin.setInputStream(stream); bytes += bin.readBytes(count);
+        },
+        onStopRequest() { out.close(); resolve(bytes); },
+      });
+      setTimeout(() => reject(new Error("no answer")), 10000);
+    });
+    const text = new TextDecoder().decode(Uint8Array.from(answer, (c) => c.charCodeAt(0)));
+    const [head, body] = [text.slice(0, text.indexOf("\r\n\r\n")), text.slice(text.indexOf("\r\n\r\n") + 4)];
+    let data = null; try { data = JSON.parse(body); } catch (e) {}
+    return { status: Number(head.split(" ")[1]), cors: (/Access-Control-Allow-Origin: (.*)/i.exec(head) || [])[1] || null, data, body: data ? null : body.slice(0, 200) };
+  };
+  const hello = await ask("/trellis/hello", SUITE);
+  note("Cite: Zotero answers the notebook's page", hello.status === 200 && hello.cors === SUITE && hello.data.username === "ana", hello);
+  const found = await ask("/trellis/search?q=leaf", SUITE);
+  note("Cite: search finds the paper, not the note", found.status === 200 && found.data.results.length === 1
+    && found.data.results[0].label === "Smith & Bakker 2024" && found.data.results[0].key === `${art.libraryID}-${art.key}`, found.data);
+  const all = await ask("/trellis/search?q=", SUITE);
+  note("Cite: an empty search lists the papers, newest first", all.status === 200 && all.data.results.map((r) => r.title).join("|") === "Plants in the dark|Leaf growth at night", all.data);
+  const cited = await ask(`/trellis/cite?keys=${art.libraryID}-${art.key}%20${book.libraryID}-${book.key}`, SUITE);
+  note("Cite: the chosen papers come formatted, with their links", cited.status === 200 && cited.data.refs.length === 2
+    && /Leaf growth at night/i.test(cited.data.refs[0].html) && cited.data.refs[0].url === "https://doi.org/10.1111/tpj.12345"
+    && cited.data.refs[1].label === "Jones 2019", cited.data);
+  const evil = await ask("/trellis/search?q=leaf", "https://evil.example");
+  note("Cite: another site's page gets nothing from the library", evil.status === 403 && !JSON.stringify(evil.data).includes("Leaf"), evil);
+  const bare = await ask("/trellis/search?q=leaf", null);
+  note("Cite: a request without a page gets nothing", bare.status === 403, bare);
+  const wrong = await ask("/trellis/cite?keys=nonsense", SUITE);
+  note("Cite: a bad key is refused in words", wrong.status === 400 && /Not a Zotero item/.test(wrong.data.error), wrong);
+
+  if (env.get("TRELLIS_TEST_BROWSER")) {
+    // A browser uses the Cite button now (the test outside writes cite-done when it has finished).
+    await IOUtils.writeUTF8(PathUtils.join(OUT, "cite-ready"), JSON.stringify({ port, page: pageID }));
+    const done = await until(() => IOUtils.exists(PathUtils.join(OUT, "cite-done")), 300000, 1000);
+    note("the browser test finished while Zotero waited", Boolean(done));
+  }
+
   // Disconnect in the pane.
   pw.confirm = () => true;
   press("trellis-zotero-disconnect");

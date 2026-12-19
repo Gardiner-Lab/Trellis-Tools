@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Trellis lab notebook",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Send references from your Zotero library, with your notes on them, to your notebook in Trellis Tools.",
   "homepage_url": "https://github.com/Gardiner-Lab/Trellis-Tools",
   "author": "Gardiner Lab",

@@ -7,6 +7,10 @@
 #   tests/zotero-real/run.sh https://127.0.0.1:18449 path/to/lab-suite-ca.crt [output folder]
 #
 # The suite needs a user ana / ana-password-1. Zotero must not be running.
+#
+# With TRELLIS_TEST_BROWSER=1 it also checks the notebook's Cite button: while Zotero is connected, its
+# web server answers on 127.0.0.1:23119, the driver writes cite-ready in the output folder and waits
+# (up to 5 minutes) for cite-done, so a browser test can search this library from the notebook page.
 set -euo pipefail
 SUITE=${1:?suite address}; CA=${2:?the lab CA certificate (PEM)}; OUT=${3:-$(mktemp -d)}
 HERE=$(cd "$(dirname "$0")" && pwd); PLUGIN="$HERE/../../portal/plugins/zotero"
@@ -20,12 +24,12 @@ for p in '"extensions.autoDisableScopes", 0' '"extensions.enabledScopes", 15' '"
   '"app.update.enabled", false' '"app.update.auto", false' '"extensions.zotero.firstRun2", false' \
   '"extensions.zotero.firstRunGuidance", false' '"extensions.zotero.sync.autoSync", false' \
   '"extensions.zotero.automaticScraperUpdates", false' '"extensions.zotero.reportTranslationFailure", false' \
-  '"extensions.zotero.retractions.enabled", false' '"extensions.zotero.httpServer.enabled", false' \
+  '"extensions.zotero.retractions.enabled", false' '"extensions.zotero.httpServer.enabled", true' \
   '"datareporting.policy.dataSubmissionEnabled", false'; do echo "user_pref($p);" >> "$WORK/profile/user.js"; done
-export TRELLIS_TEST_OUT="$OUT" TRELLIS_TEST_SUITE="$SUITE"
+export TRELLIS_TEST_OUT="$OUT" TRELLIS_TEST_SUITE="$SUITE" TRELLIS_TEST_BROWSER="${TRELLIS_TEST_BROWSER:-}"
 TRELLIS_TEST_CA=$(openssl x509 -in "$CA" -outform DER | base64 | tr -d '\n'); export TRELLIS_TEST_CA
 "$ZOTERO" --profile "$WORK/profile" -datadir "$WORK/data" -no-remote -ZoteroDebugText > "$OUT/zotero.log" 2>&1 &
-ZP=$!; ( sleep 240; kill $ZP 2>/dev/null && echo "Zotero did not finish in 4 minutes" ) & W=$!; disown $W
+ZP=$!; ( sleep 600; kill $ZP 2>/dev/null && echo "Zotero did not finish in 10 minutes" ) & W=$!; disown $W
 wait $ZP || true; kill $W 2>/dev/null || true
 python3 - "$OUT/results.json" <<'PY'
 import json, sys

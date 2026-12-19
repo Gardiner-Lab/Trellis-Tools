@@ -13,6 +13,11 @@ and the project uses [semantic versioning](https://semver.org/).
   CSL-JSON. The suite hands the plugin out on the Add-ons tab (`/account/addons/zotero/download`) with the
   steps to install and connect it; Zotero connects with a code as the Trellis Cam app does. Zotero is no
   longer "coming". Needs Lab Notebook with citations in add-on entries.
+- **Cite while you write** (Zotero plugin 0.2.0): the notebook's Cite button searches the Zotero library on the
+  person's own computer, as Word's Zotero button does. The plugin answers on Zotero's own web server
+  (127.0.0.1:23119, `/trellis/hello`, `/trellis/search`, `/trellis/cite`), read only, and only to the page of
+  the notebook it is connected to; the library never goes to the suite. Help: "Cite while you write". Works in
+  Chrome, Edge and Firefox; Safari refuses a secure page reaching the computer, and says so.
 - **Add-ons**: programs on people's own computers (first, the Trellis Cam desktop app) can be connected to
   their account and send work into their notebook. A new *Add-ons* tab on the dashboard lists the add-ons the
   lab may use, each person's connected computers (each can be disconnected), and, for administrators,

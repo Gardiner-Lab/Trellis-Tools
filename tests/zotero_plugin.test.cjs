@@ -58,3 +58,43 @@ test("failures in words", () => {
     "Zotero is turned off for this lab by an administrator.");
   assert.equal(L.explain(404, { error: "No such add-on, or it is turned off" }, "https://s"), "No such add-on, or it is turned off");
 });
+
+test("the Cite button: how the text cites a paper", () => {
+  const p = (family) => ({ family, given: "X" });
+  const year = { issued: { "date-parts": [[2024]] } };
+  assert.equal(L.citeLabel({ author: [p("Smith")], ...year }), "Smith 2024");
+  assert.equal(L.citeLabel({ author: [p("Smith"), p("Bakker")], ...year }), "Smith & Bakker 2024");
+  assert.equal(L.citeLabel({ author: [p("Smith"), p("Bakker"), p("Ng")], ...year }), "Smith et al. 2024");
+  assert.equal(L.citeLabel({ author: [{ literal: "The Night Lab" }] }), "The Night Lab n.d.");
+  assert.equal(L.citeLabel({ editor: [p("Jones")], ...year }), "Jones 2024");
+  assert.equal(L.citeLabel({ title: "Plants in the dark and the light", ...year }), "“Plants in the dark…” 2024");
+  assert.equal(L.citeLabel({}), "“Untitled” n.d.");
+});
+
+test("the Cite button: a line of the search's results", () => {
+  const many = { title: "T", "container-title": "Nature", issued: { "date-parts": [[2007]] },
+    author: ["A", "B", "C", "D"].map((family) => ({ family })) };
+  assert.deepEqual(L.searchResult(many, "1-ABCD2345"),
+    { key: "1-ABCD2345", label: "A et al. 2007", title: "T", authors: "A, B, C et al.", year: "2007", container: "Nature" });
+  assert.equal(L.searchResult({ publisher: "UU Press" }, "1-X").container, "UU Press");
+});
+
+test("the Cite button: the keys a page asks for", () => {
+  assert.deepEqual(L.parseKeys("1-ABCD2345 12-EFGH6789,"), [
+    { key: "1-ABCD2345", libraryID: 1, itemKey: "ABCD2345" }, { key: "12-EFGH6789", libraryID: 12, itemKey: "EFGH6789" }]);
+  assert.deepEqual(L.parseKeys(""), []);
+  for (const bad of ["ABCD2345", "1-abcd2345", "1-ABCD234", "x-ABCD2345", "1-ABCD2345;DROP"]) assert.throws(() => L.parseKeys(bad), Error, bad);
+  assert.throws(() => L.parseKeys(Array(51).fill("1-ABCD2345").join(" ")), /at most 50/);
+});
+
+test("the Cite button: only the connected notebook's page is answered", () => {
+  const suite = "https://trellis.lab.example";
+  assert.deepEqual(L.pageAllowed(suite, suite), [true, ""]);
+  assert.equal(L.pageAllowed("https://evil.example", suite)[0], false);
+  assert.match(L.pageAllowed("https://evil.example", suite)[1], /another Trellis notebook/);
+  assert.equal(L.pageAllowed("https://trellis.lab.example:444", suite)[0], false);
+  assert.equal(L.pageAllowed("http://trellis.lab.example", suite)[0], false);
+  assert.match(L.pageAllowed(suite, "")[1], /not connected/);
+  assert.equal(L.pageAllowed("", suite)[0], false);
+  assert.equal(L.pageAllowed("null", suite)[0], false);
+});

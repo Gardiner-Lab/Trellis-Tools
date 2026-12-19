@@ -82,6 +82,71 @@ var TrellisLib = {
     return out;
   },
 
+  /* --- citing from the notebook's Cite button: Zotero's own web server on this computer --- */
+
+  MAX_RESULTS: 20,
+
+  /** "Smith 2024", "Smith & Bakker 2024", "Smith et al. 2024": a paper as the text cites it. */
+  citeLabel(csl) {
+    csl = csl || {};
+    const people = (csl.author && csl.author.length ? csl.author : csl.editor) || [];
+    const name = (p) => (p && (p.family || p.literal)) || "";
+    let who = people.length === 1 ? name(people[0])
+      : people.length === 2 ? `${name(people[0])} & ${name(people[1])}`
+        : people.length > 2 ? `${name(people[0])} et al.` : "";
+    if (!who.replace(/[\s&.]|et al/g, "")) {
+      // No author: the title's first words, as author-date styles do.
+      const words = String(csl.title || "Untitled").split(/\s+/);
+      who = `“${words.slice(0, 4).join(" ")}${words.length > 4 ? "…" : ""}”`;
+    }
+    const parts = csl.issued && csl.issued["date-parts"];
+    const year = (parts && parts[0] && parts[0][0]) || (csl.issued && csl.issued.literal) || "n.d.";
+    return `${who} ${year}`;
+  },
+
+  /** One line of the search's results: who, when, what, and where it was published. */
+  searchResult(csl, key) {
+    csl = csl || {};
+    const people = (csl.author && csl.author.length ? csl.author : csl.editor) || [];
+    const names = people.slice(0, 3).map((p) => p.family || p.literal || "").filter(Boolean);
+    return {
+      key,
+      label: this.citeLabel(csl),
+      title: String(csl.title || "Untitled").slice(0, 300),
+      authors: names.join(", ") + (people.length > 3 ? " et al." : ""),
+      year: String(((csl.issued || {})["date-parts"] || [[]])[0][0] || ""),
+      container: String(csl["container-title"] || csl.publisher || "").slice(0, 200),
+    };
+  },
+
+  /** "1-ABCD2345 2-EFGH6789": the library and key of each paper asked for, at most 50. */
+  parseKeys(text) {
+    const keys = String(text || "").split(/[\s,]+/).filter(Boolean);
+    if (keys.length > this.MAX_CITATIONS) throw new Error(`Cite at most ${this.MAX_CITATIONS} papers at once.`);
+    return keys.map((k) => {
+      const m = /^(\d{1,9})-([A-Z0-9]{8})$/.exec(k);
+      if (!m) throw new Error(`Not a Zotero item: ${k.slice(0, 40)}`);
+      return { key: k, libraryID: Number(m[1]), itemKey: m[2] };
+    });
+  },
+
+  /**
+   * Whether a web page may search this person's library: only the notebook Zotero is connected to,
+   * so no other site can read it. Returns [ok, words for the page when not].
+   */
+  pageAllowed(origin, suite) {
+    if (!origin) return [false, "Only a web page can ask this."];
+    if (!suite) {
+      return [false, "Zotero's Trellis plugin is not connected to a notebook yet: in Zotero's settings, open "
+        + "Trellis notebook, and connect it to this one."];
+    }
+    if (origin !== suite) {
+      return [false, "Zotero is connected to another Trellis notebook: to cite from this one, connect it to this "
+        + "one in Zotero's settings (Trellis notebook)."];
+    }
+    return [true, ""];
+  },
+
   /** Words for a failed request: what to check, then what went wrong. */
   explain(status, data, suite) {
     if (status === 401 && data && data.reconnect === false && data.error) return data.error;   // turned off for the lab

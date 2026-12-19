@@ -440,17 +440,29 @@ Trellis notebook…** (or **…with my notes**): pick today's page or one of you
 pages, add a line about why if you like. Each reference goes formatted in the
 person's Quick Copy style (Zotero settings: Export), with its DOI or URL as a
 link, their notes on it if they chose so, and all of them as CSL-JSON
-(`references.json`) for any reference manager. Zotero talks only to the suite,
+(`references-<author>-<year>.json`) for any reference manager. Zotero talks only to the suite,
 from the person's computer, so the suite needs no way out to zotero.org. The
 lab's certificate must be installed on the computer (Zotero trusts the
 computer's certificates). Its key is in Zotero's password store, encrypted
 with the computer's key store.
 
+**Cite while you write** (plugin 0.2.0): the notebook's **Cite** button, in its
+formatting bar, searches the library from the page as Word's Zotero button does.
+The page asks Zotero's own web server on the person's computer
+(`http://127.0.0.1:23119/trellis/search` and `/trellis/cite`); the plugin answers
+only the page of the suite it is connected to (its `Origin`), and only reads. The
+citation, "(Smith et al. 2024)", goes in the text as `<span class="cite"
+data-cite="1-ABCD2345">`, and the page keeps a References box at its foot. Chrome,
+Edge and Firefox let a secure page reach 127.0.0.1; Safari does not, and the
+button says so there.
+
 Tests: `node --test tests/zotero_plugin.test.cjs` (the parts that need no
 Zotero), `portal/test_addons.py` (the download), and
 `tests/zotero-real/run.sh <suite> <lab CA>`, which runs the plugin in a real
 Zotero with a throwaway profile and data folder (menu, settings pane,
-connecting, formatting, sending; a Zotero window opens while it runs).
+connecting, formatting, sending, and the Cite button's answers; a Zotero window
+opens while it runs). With `TRELLIS_TEST_BROWSER=1` it waits while connected, so
+a browser test can use the Cite button against that Zotero.
 
 ## A teaching demo
 
