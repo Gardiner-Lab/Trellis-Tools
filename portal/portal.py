@@ -43,6 +43,7 @@ Three things shape the design:
 """
 
 import hashlib
+import io
 import os
 import re
 import socket
@@ -153,6 +154,8 @@ def safe_next(target: str) -> str:
     if (not target.startswith('/') or target.startswith('//') or '\\' in target
             or parts.scheme or parts.netloc):
         return HOME
+    if parts.path.startswith(PREFIX + '/addons/') and '..' not in parts.path:
+        return target           # confirming a code, or fetching a plugin: what the person came for
     if parts.path == PREFIX or parts.path.startswith(PREFIX + '/'):
         return HOME
     return target
@@ -287,6 +290,14 @@ def signin_first():
     script's API call) gets a 401 it can act on.
     """
     if request.headers.get('Authorization', '')[:7].lower() == 'bearer ':
+        off = addons.turned_off(request.headers['Authorization'][7:].strip())
+        if off:
+            # The token is still good: connecting again would not help, and is not needed.
+            response = make_response(jsonify({
+                'error': f'{off} is turned off for this lab by an administrator. It works again, without '
+                         'connecting again, once they turn it back on.', 'reconnect': False, 'turned_off': True}), 401)
+            response.headers['Cache-Control'] = 'no-store'
+            return response
         response = make_response(jsonify({
             'error': 'This add-on is not connected to your account any more, or may not do this. '
                      'Connect it again from the program.', 'reconnect': True}), 401)
@@ -1620,6 +1631,24 @@ def addon_connect_page():
     return send_file(PAGES / 'connect.html', max_age=0)
 
 
+@app.route('/addons/<addon_id>/download')
+def addon_download(addon_id):
+    """The plugin for an add-on, for a signed-in person to install in the program (Zotero)."""
+    if signed_in_account() is None:
+        return redirect(f"{PREFIX}/login?next={quote(PREFIX + '/addons/' + addon_id + '/download', safe='/')}")
+    packed = addons.plugin_package(addon_id)
+    if packed is None:
+        # A person's browser comes here: words, not JSON.
+        response = make_response('There is no plugin to download for this add-on: it may be turned off for the lab. '
+                                 'See Add-ons on your account page.', 404)
+        response.mimetype = 'text/plain'
+        return response
+    data, name = packed
+    # Saved as a file, for Zotero: as application/x-xpinstall, Firefox would try to install it in itself.
+    return send_file(io.BytesIO(data), mimetype='application/octet-stream', as_attachment=True, download_name=name,
+                     max_age=0)
+
+
 @app.route('/api/addons/pairings/<code>')
 def addon_pairing(code):
     """What the person is asked to connect, by the code the program shows."""
@@ -1628,7 +1657,7 @@ def addon_pairing(code):
         return refused
     found = addons.pairing(code)
     if found is None:
-        return jsonify({'error': 'That code has expired or was already used. Start connecting again in the program.'}), 404
+        return jsonify({'error': 'There is no such code, or it has expired or was already used. Check it, or start connecting again in the program.'}), 404
     return jsonify({'pairing': found})
 
 
@@ -1657,7 +1686,11 @@ def addon_list():
     if refused:
         return refused
     is_admin = bool(account['is_admin'])
-    return jsonify({'addons': addons.listed(include_off=is_admin), 'devices': addons.devices(account['username']),
+    devices = addons.devices(account['username'])
+    # Someone whose computer uses an add-on the lab has turned off sees it, marked off, rather than losing it.
+    theirs = {d['addon'] for d in devices}
+    listed = [a for a in addons.listed(include_off=True) if is_admin or a['enabled'] or a['id'] in theirs]
+    return jsonify({'addons': listed, 'devices': devices,
                     'can_manage': is_admin,
                     'teaching': account['username'] in labs.teaching_accounts()})
 

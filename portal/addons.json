@@ -17,11 +17,17 @@
       "name": "Zotero",
       "glyph": "library",
       "kind": "desktop",
-      "summary": "Send papers from your Zotero library to your notebook as citations.",
-      "sends": ["citations", "notes on papers"],
-      "requires": [{"name": "Zotero 7", "optional": false, "why": "the plugin runs inside it", "url": "https://www.zotero.org/download/"}],
+      "summary": "Send references from your Zotero library to your notebook, formatted in your citation style, with your notes on them if you like.",
+      "sends": ["citations in your Zotero citation style", "their DOI and data (CSL-JSON)", "your notes on them, if you choose"],
+      "requires": [{"name": "Zotero 7 or later", "optional": false, "why": "the plugin runs inside it", "url": "https://www.zotero.org/download/"}],
       "scopes": ["notebook:append"],
-      "status": "coming"
+      "plugin": true,
+      "install": [
+        "Download the plugin (below) and keep the .xpi file.",
+        "In Zotero, choose Tools, Plugins, then the gear menu, Install Plugin From File…, and choose the file.",
+        "In Zotero's settings, open Trellis notebook, type this suite's address and choose Connect."
+      ],
+      "homepage": "https://github.com/Gardiner-Lab/Trellis-Tools/tree/main/portal/plugins/zotero"
     }
   ]
 }

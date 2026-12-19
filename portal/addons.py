@@ -29,17 +29,20 @@ removed.
 """
 
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import time
+import zipfile
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 import labs
 
 CATALOGUE_FILE = Path(os.environ.get('ADDONS_FILE', Path(__file__).parent / 'addons.json'))
+PLUGINS_DIR = Path(os.environ.get('ADDON_PLUGINS_DIR', Path(__file__).parent / 'plugins'))
 NOTEBOOK = '/' + os.environ.get('NOTEBOOK_PREFIX', '/notebook').strip('/')
 
 # What each scope lets a token do: (method, exact path) pairs, matched against
@@ -133,8 +136,42 @@ def catalogue() -> List[dict]:
                     'requires': [r for r in entry.get('requires') or [] if isinstance(r, dict)][:5],
                     'scopes': scopes, 'homepage': entry.get('homepage') if str(entry.get('homepage') or '').startswith('https://') else None,
                     # 'coming': listed, so people know it is on its way, but it cannot pair yet.
-                    'status': 'coming' if entry.get('status') == 'coming' else 'available'})
+                    'status': 'coming' if entry.get('status') == 'coming' else 'available',
+                    # A plugin the suite hands out itself (plugins/<id>/), with how to install it.
+                    'download': f"addons/{entry['id']}/download" if entry.get('plugin') and plugin_folder(entry['id']) else None,
+                    'install': [_clean(s, 300) for s in entry.get('install') or []][:6]})
     return out
+
+
+def plugin_folder(addon_id: str) -> Optional[Path]:
+    """plugins/<id>/, when the suite carries a plugin for this add-on (one with a manifest.json)."""
+    if not _ID.match(str(addon_id or '')):
+        return None
+    folder = PLUGINS_DIR / addon_id
+    return folder if (folder / 'manifest.json').is_file() else None
+
+
+def plugin_package(addon_id: str) -> Optional[Tuple[bytes, str]]:
+    """The plugin for an add-on, packed as the program installs it (an .xpi is a zip), and its file name."""
+    folder = plugin_folder(addon_id)
+    entry = find(addon_id)
+    if folder is None or entry is None or not entry.get('download'):
+        return None
+    try:
+        version = str(json.loads((folder / 'manifest.json').read_text()).get('version') or '0')
+    except (OSError, ValueError):
+        return None
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(folder.rglob('*')):
+            rel = path.relative_to(folder)
+            if path.is_file() and not any(part.startswith('.') for part in rel.parts) and rel.name != 'updates.json':
+                # A fixed date: the same plugin packs to the same bytes.
+                info = zipfile.ZipInfo(rel.as_posix(), date_time=(2026, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                zf.writestr(info, path.read_bytes())
+    safe_version = re.sub(r'[^0-9A-Za-z.-]', '', version) or '0'
+    return out.getvalue(), f'trellis-{addon_id}-{safe_version}.xpi'
 
 
 def prepare() -> None:
@@ -240,7 +277,7 @@ def decide(code: str, username: str, approve: bool) -> dict:
     """The person connects the computer (approve) or refuses it."""
     found = pairing(code)
     if found is None:
-        raise LookupError('That code has expired or was already used. Start connecting again in the program.')
+        raise LookupError('There is no such code, or it has expired or was already used. Check it, or start connecting again in the program.')
     with labs.connect() as conn:
         if approve:
             conn.execute('UPDATE addon_pairings SET approved_by = ? WHERE code = ?', (username, normalise_code(code)))
@@ -295,6 +332,16 @@ def poll(secret: str, stamp_of: Callable[[str], Optional[str]]) -> dict:
 # Tokens
 # ---------------------------------------------------------------------------
 
+def turned_off(token: str) -> Optional[str]:
+    """The add-on's name, when this token is still good but the lab has turned its add-on off."""
+    if not token.startswith(TOKEN_PREFIX) or len(token) > 200:
+        return None
+    with labs.connect() as conn:
+        row = conn.execute('SELECT t.addon_id, a.name, a.enabled FROM addon_tokens t JOIN addons a ON a.id = t.addon_id '
+                           'WHERE t.token_hash = ? AND t.revoked_at IS NULL', (_hash(token),)).fetchone()
+    return (row['name'] or row['addon_id']) if row is not None and not row['enabled'] else None
+
+
 def identify(token: str, method: str, path: str, address: str,
              stamp_of: Callable[[str], Optional[str]]) -> Optional[dict]:
     """
@@ -324,10 +371,12 @@ def identify(token: str, method: str, path: str, address: str,
 
 def devices(username: str) -> List[dict]:
     """This person's connected computers."""
-    names = {a['id']: a['name'] for a in catalogue()}
     with labs.connect() as conn:
+        # Named as the suite last knew it, also when it has since left the catalogue.
+        names = {r['id']: r['name'] for r in conn.execute('SELECT id, name FROM addons') if r['name']}
         rows = conn.execute('SELECT * FROM addon_tokens WHERE username = ? AND revoked_at IS NULL '
                             'ORDER BY created_at DESC', (username,)).fetchall()
+    names.update({a['id']: a['name'] for a in catalogue()})
     return [{'id': r['id'], 'addon': r['addon_id'], 'addon_name': names.get(r['addon_id'], r['addon_id']),
              'device': r['device'], 'scopes': r['scopes'].split(), 'created_at': r['created_at'],
              'last_used_at': r['last_used_at']} for r in rows]

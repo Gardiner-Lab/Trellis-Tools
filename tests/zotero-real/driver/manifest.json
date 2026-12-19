@@ -1,0 +1,3 @@
+{"manifest_version": 2, "name": "Trellis plugin test driver", "version": "0.0.1",
+ "applications": {"zotero": {"id": "trellis-zotero-test@local.test", "update_url": "https://127.0.0.1/none.json",
+  "strict_min_version": "7.0", "strict_max_version": "10.*"}}}
