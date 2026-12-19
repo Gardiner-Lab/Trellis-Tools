@@ -215,6 +215,50 @@ All of this is kept in `suite.db` (the `suite-data` volume), which the tools
 read: the Sequence Editor takes each person's lab and lab-lead role from it.
 Administrator status stays in the account directory, where MoClo reads it too.
 
+### ORCID and ROR
+
+Outside the suite a researcher is known by their [ORCID iD](https://orcid.org)
+and an institution by its [ROR id](https://ror.org). Exports, repository
+deposits and sample identifiers name people and institutions by them, so the
+suite records both:
+
+- **ORCID iD.** Everyone gives their own under **My account**; an administrator
+  can set or remove anyone's on the **Accounts** tab. No two accounts hold the
+  same one, and a shared teaching account has none.
+- **ROR id of the institution.** An administrator sets it once, on the
+  **Hosting** tab; it counts for every lab.
+- **A lab's own ROR id**, for a lab that belongs to another institution: set on
+  the **Labs** tab by that lab's lab admin or an administrator, as its
+  registration code is. It counts for that lab instead of the installation's.
+
+All three are typed in and checked for their form and check digits only
+(`portal/identifiers.py`). Nobody signs in at ORCID, and the suite looks
+nothing up outside: an id that is accepted is well formed, not proven to be
+that person's or that institution's.
+
+They are kept in `suite.db`, for the tools to read:
+
+| What | Where in `suite.db` | Form |
+| --- | --- | --- |
+| A person's ORCID iD | `people.orcid`, by `people.username` (spelled as in the account directory); no row, or `NULL`, for none. `set_by` and `set_at` say who typed it and when | `0000-0002-1825-0097` (put `https://orcid.org/` in front for the link) |
+| The institution's ROR id | `settings.value` where `key = 'hosting.ror'`; no row for none | `https://ror.org/04pp8hn57` |
+| A lab's own ROR id | `labs.ror`; `NULL` for most labs | `https://ror.org/04pp8hn57` |
+
+The ROR id that counts for a lab is its own, else the installation's:
+
+```sql
+SELECT COALESCE(labs.ror, (SELECT value FROM settings WHERE key = 'hosting.ror'))
+FROM labs WHERE id = ?;
+
+SELECT orcid FROM people WHERE username = ?;
+```
+
+A `suite.db` from before this release has no `people` table and no `labs.ror`
+column until the sign-in service has started once, so a tool reading them
+treats a missing table or column as "none". The dashboard's own JSON carries
+them too: `orcid` for the person in `/account/api/session`, and `orcid` per
+person and `ror` and `effective_ror` per lab in `/account/api/admin/overview`.
+
 ### What an administrator may do
 
 An administrator manages accounts and access: they make and remove accounts,
@@ -250,11 +294,11 @@ and Admin pages, and the backup console, send people there.
 
 | Tab | Who sees it | From |
 | --- | --- | --- |
-| My account: lab, role, change password | everyone | the suite |
+| My account: lab, role, name shown, ORCID iD, change password | everyone | the suite |
 | My parts, Saved constructs | everyone | MoClo |
 | My jobs: your own analyses and uploads, with progress bars (each member sees only theirs) | everyone | the Genome Browser |
-| Labs: codes, and a lead's own members | administrators, lab leads | the suite |
-| Accounts: add, remove, set a password, lab and role | administrators | the suite |
+| Labs: codes, each lab's institution (ROR id), and a lead's own members | administrators, lab leads | the suite |
+| Accounts: add, remove, set a password, lab and role, ORCID iD | administrators | the suite |
 | Access log: who changed whose access | administrators, lab admins | the suite |
 | MoClo library: parts, backbones, plasmids of their labs | lab admins | MoClo |
 | Backups | administrators | the backup console |
