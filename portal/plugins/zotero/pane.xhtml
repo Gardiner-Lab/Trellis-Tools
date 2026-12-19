@@ -1,0 +1,25 @@
+<vbox id="trellis-zotero-pane" class="main-section">
+  <html:p>Send references from your library, with your notes on them, to your notebook in your lab's Trellis Tools: select them, right-click, and choose “Send to Trellis notebook…”.</html:p>
+  <groupbox>
+    <label><html:h2>Connection</html:h2></label>
+    <html:p id="trellis-zotero-status"></html:p>
+    <html:p id="trellis-zotero-error" style="color: var(--accent-red, #c33)" hidden="true"></html:p>
+    <hbox id="trellis-zotero-form" align="center">
+      <html:input id="trellis-zotero-suite" type="text" placeholder="https://trellis.your-lab.example" style="flex: 1; min-width: 18em" aria-label="Address of your lab's Trellis Tools"/>
+      <button id="trellis-zotero-connect" label="Connect"/>
+    </hbox>
+    <vbox id="trellis-zotero-waiting" hidden="true">
+      <html:p>Confirm this code in your browser, signed in to Trellis Tools:</html:p>
+      <html:p id="trellis-zotero-code" style="font: 600 1.6em monospace; letter-spacing: .08em; margin: .2em 0"></html:p>
+      <hbox>
+        <button id="trellis-zotero-open" label="Open the page to confirm it"/>
+        <button id="trellis-zotero-cancel" label="Cancel"/>
+      </hbox>
+      <html:p id="trellis-zotero-url" style="font-size: .9em; overflow-wrap: anywhere"></html:p>
+    </vbox>
+    <hbox id="trellis-zotero-connected" hidden="true">
+      <button id="trellis-zotero-disconnect" label="Disconnect"/>
+    </hbox>
+  </groupbox>
+  <html:p style="font-size: .9em">Zotero is given a key that can only add entries to your notebook: it cannot read it. If your lab uses its own certificate, install it on this computer first (Trellis Tools offers it at /lab-suite-ca.crt).</html:p>
+</vbox>

@@ -43,6 +43,7 @@ Three things shape the design:
 """
 
 import hashlib
+import io
 import os
 import re
 import socket
@@ -1618,6 +1619,19 @@ def addon_connect_page():
     if must_change():
         return redirect(f'{PREFIX}/#account')
     return send_file(PAGES / 'connect.html', max_age=0)
+
+
+@app.route('/addons/<addon_id>/download')
+def addon_download(addon_id):
+    """The plugin for an add-on, for a signed-in person to install in the program (Zotero)."""
+    if signed_in_account() is None:
+        return redirect(f"{PREFIX}/login?next={quote(PREFIX + '/addons/' + addon_id + '/download', safe='/')}")
+    packed = addons.plugin_package(addon_id)
+    if packed is None:
+        return jsonify({'error': 'There is no plugin to download for this add-on'}), 404
+    data, name = packed
+    return send_file(io.BytesIO(data), mimetype='application/x-xpinstall', as_attachment=True, download_name=name,
+                     max_age=0)
 
 
 @app.route('/api/addons/pairings/<code>')

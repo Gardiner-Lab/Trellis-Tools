@@ -402,7 +402,7 @@ convenient way to signal what is coming.
 
 A tool runs inside the suite; an add-on runs on someone's own computer, inside
 another program, and sends what it made there into their notebook (the Trellis
-Cam desktop app first; Zotero is listed as coming). The suite's add-ons are in
+Cam desktop app, and a Zotero plugin). The suite's add-ons are in
 `portal/addons.json`; each person sees them, and the computers they have
 connected, on the dashboard's **Add-ons** tab, where administrators also choose
 which ones the lab may use.
@@ -427,6 +427,27 @@ kept. A token stops working when its computer is disconnected, the add-on is
 turned off, the person's password changes, or their account is archived or
 removed. An add-on that needs a new scope gets it in `SCOPE_ROUTES` and in its
 `addons.json` entry, and its tool adds the routes.
+
+### Zotero
+
+The Zotero plugin is in `portal/plugins/zotero/` (Zotero 7 and later). The
+suite hands it out itself: the Zotero card on the Add-ons tab has the steps and
+a **Download the plugin** button (`/account/addons/zotero/download`, packed as
+an `.xpi` when asked for). In Zotero: Tools, Plugins, the gear menu, Install
+Plugin From File…; then Zotero's settings, **Trellis lab notebook**, the
+suite's address and Connect. Right-click references and choose **Send to
+Trellis notebook…** (or **…with my notes**): pick today's page or one of your
+pages, add a line about why if you like. Each reference goes formatted in the
+person's Quick Copy style (Zotero settings: Export), with its DOI or URL as a
+link, their notes on it if they chose so, and all of them as CSL-JSON
+(`references.json`) for any reference manager. Zotero talks only to the suite,
+from the person's computer, so the suite needs no way out to zotero.org. The
+lab's certificate must be installed on the computer (Zotero trusts the
+computer's certificates). Its key is in Zotero's password store, encrypted
+with the computer's key store.
+
+Tests: `node --test tests/zotero_plugin.test.cjs` (the parts that need no
+Zotero) and `portal/test_addons.py` (the download).
 
 ## A teaching demo
 

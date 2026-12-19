@@ -8,6 +8,11 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 ### Added
+- **Zotero plugin** (portal/plugins/zotero): right-click references in Zotero and send them to your notebook,
+  formatted in your citation style, with their DOI, your notes on them if you choose, and their data as
+  CSL-JSON. The suite hands the plugin out on the Add-ons tab (`/account/addons/zotero/download`) with the
+  steps to install and connect it; Zotero connects with a code as the Trellis Cam app does. Zotero is no
+  longer "coming". Needs Lab Notebook with citations in add-on entries.
 - **Add-ons**: programs on people's own computers (first, the Trellis Cam desktop app) can be connected to
   their account and send work into their notebook. A new *Add-ons* tab on the dashboard lists the add-ons the
   lab may use, each person's connected computers (each can be disconnected), and, for administrators,

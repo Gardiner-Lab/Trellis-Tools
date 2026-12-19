@@ -593,7 +593,11 @@ const addonsTab = {
         addon.requires.length ? el('p', { class: 'hint' }, 'Needs on your computer: ',
           addon.requires.map((r, i) => [i ? ', ' : '', r.url ? el('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.name) : r.name,
             r.optional ? ' (optional' : '', r.why ? `${r.optional ? ', ' : ' ('}${r.why})` : r.optional ? ')' : ''])) : null,
-        addon.status === 'available' && addon.enabled ? el('p', { class: 'hint' }, `To connect it, choose “Connect to Trellis” in ${addon.name} `
+        addon.status === 'available' && addon.enabled && addon.download ? el('div', {},
+          el('ol', { class: 'hint' }, addon.install.map((step) => el('li', {}, step))),
+          el('p', {}, el('a', { class: 'btn small', href: addon.download, download: '' }, 'Download the plugin'),
+            ' ', el('span', { class: 'hint' }, 'Then connect it: it shows a code, and you confirm it on a page here.'))) : null,
+        addon.status === 'available' && addon.enabled && !addon.download ? el('p', { class: 'hint' }, `To connect it, choose “Connect” in ${addon.name} `
           + 'on your computer: it shows a code and opens a page here to confirm it.'
           + (addon.homepage ? ' ' : ''), addon.homepage ? el('a', { href: addon.homepage, target: '_blank', rel: 'noopener' }, 'Where to get it') : null) : null,
         mine.length ? el('div', { class: 'table-scroll' }, el('table', { class: 'table' },

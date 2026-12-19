@@ -11,6 +11,7 @@ RUN adduser -D -u 1000 portal && mkdir -p /suite && chown portal:portal /suite
 
 COPY portal.py directory.py labs.py activity.py identifiers.py addons.py addons.json /srv/portal/
 COPY pages /srv/portal/pages
+COPY plugins /srv/portal/plugins
 WORKDIR /srv/portal
 USER portal
 
