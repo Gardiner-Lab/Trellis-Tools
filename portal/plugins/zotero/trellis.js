@@ -23,6 +23,9 @@ var Trellis = {
   paneID: null,
   pairing: null,          // {suite, code, connectURL, secret, status, error, expires, interval}
   listeners: new Set(),   // the settings pane, redrawn when the connection changes
+  _prompts: null,         // tests answer the dialogs; otherwise Zotero's own
+
+  get prompts() { return this._prompts || Services.prompt; },
 
   init({ id, version, rootURI }) {
     this.id = id;
@@ -33,13 +36,13 @@ var Trellis = {
   async register() {
     this.paneID = await Zotero.PreferencePanes.register({
       pluginID: this.id, src: this.rootURI + "pane.xhtml", scripts: [this.rootURI + "pane.js"],
-      label: "Trellis lab notebook", image: this.rootURI + "icon.svg",
+      label: "Trellis notebook", image: this.rootURI + "icon.svg",
     });
     if (Zotero.MenuManager) {
       this.menuID = Zotero.MenuManager.registerMenu({
         menuID: "trellis-zotero-items", pluginID: this.id, target: "main/library/item",
+        // Zotero groups plugins' items itself, under a separator of its own: none here.
         menus: [
-          { menuType: "separator" },
           { menuType: "menuitem", l10nID: "trellis-zotero-send", icon: this.rootURI + "icon.svg",
             onShowing: (ev, ctx) => ctx.setVisible(this.references(ctx.items).length > 0),
             onCommand: (ev, ctx) => this.send(ev.target.ownerGlobal, ctx.items, false) },
@@ -146,6 +149,10 @@ var Trellis = {
       headers["Content-Type"] = contentType;
     }
     if (token) headers.Authorization = "Bearer " + token;
+    const untrusted = () => new Error(`Zotero does not trust ${suite}'s certificate. Install your lab's certificate on this `
+      + `computer (${suite}/lab-suite-ca.crt), restart Zotero, and connect again.`);
+    const unreachable = (why) => new Error(`Could not reach ${suite}: check the address, and that you are on the lab's network.`
+      + (why ? ` (${why})` : ""));
     let xhr;
     try {
       xhr = await Zotero.HTTP.request(method, suite + path, {
@@ -153,11 +160,18 @@ var Trellis = {
       });
     } catch (e) {
       const text = String((e && (e.message || e.name)) || e);
-      if (/certificate|security|SEC_ERROR|SSL/i.test(text) || (e && e.name === "SecurityException")) {
-        throw new Error(`Zotero does not trust ${suite}'s certificate. Install your lab's certificate on this `
-          + `computer (${suite}/lab-suite-ca.crt), restart Zotero, and connect again.`);
+      if (e instanceof Zotero.HTTP.SecurityException || /certificate|SEC_ERROR|SSL_ERROR/i.test(text)) throw untrusted();
+      throw unreachable(text);
+    }
+    if (xhr.status === 0) {
+      // No answer at all. Taking every status, Zotero hands that back rather than throwing:
+      // its own check says whether the certificate was the reason.
+      try {
+        Zotero.HTTP.checkSecurity(xhr.channel);
+      } catch (e) {
+        throw untrusted();
       }
-      throw new Error(`Could not reach ${suite}: check the address, and that you are on the lab's network. (${text})`);
+      throw unreachable("no answer");
     }
     return { status: xhr.status, data: xhr.response && typeof xhr.response === "object" ? xhr.response : {} };
   },
@@ -294,14 +308,14 @@ var Trellis = {
 
   /** Right-click: send the chosen references to a page the person picks. */
   async send(win, items, withNotes) {
-    const prompts = Services.prompt;
+    const prompts = this.prompts;
     const title = "Send to Trellis notebook";
     try {
       const chosen = this.references(items);
       if (!chosen.length) throw new Error("Choose one or more references (not notes or attachments).");
       const conn = await this._connected();
       if (!conn) {
-        prompts.alert(win, title, "Connect Zotero to your notebook first: Zotero settings, Trellis lab notebook.");
+        prompts.alert(win, title, "Connect Zotero to your notebook first: Zotero settings, Trellis notebook.");
         Zotero.Utilities.Internal.openPreferences(this.paneID);
         return;
       }

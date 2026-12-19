@@ -15,11 +15,11 @@ async function startup({ id, version, rootURI }) {
 }
 
 function onMainWindowLoad({ window }) {
-  Trellis.addToWindow(window);
+  if (Trellis) Trellis.addToWindow(window);
 }
 
 function onMainWindowUnload({ window }) {
-  Trellis.removeFromWindow(window);
+  if (Trellis) Trellis.removeFromWindow(window);
 }
 
 function shutdown() {

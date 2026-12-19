@@ -434,7 +434,7 @@ The Zotero plugin is in `portal/plugins/zotero/` (Zotero 7 and later). The
 suite hands it out itself: the Zotero card on the Add-ons tab has the steps and
 a **Download the plugin** button (`/account/addons/zotero/download`, packed as
 an `.xpi` when asked for). In Zotero: Tools, Plugins, the gear menu, Install
-Plugin From File…; then Zotero's settings, **Trellis lab notebook**, the
+Plugin From File…; then Zotero's settings, **Trellis notebook**, the
 suite's address and Connect. Right-click references and choose **Send to
 Trellis notebook…** (or **…with my notes**): pick today's page or one of your
 pages, add a line about why if you like. Each reference goes formatted in the
@@ -447,7 +447,10 @@ computer's certificates). Its key is in Zotero's password store, encrypted
 with the computer's key store.
 
 Tests: `node --test tests/zotero_plugin.test.cjs` (the parts that need no
-Zotero) and `portal/test_addons.py` (the download).
+Zotero), `portal/test_addons.py` (the download), and
+`tests/zotero-real/run.sh <suite> <lab CA>`, which runs the plugin in a real
+Zotero with a throwaway profile and data folder (menu, settings pane,
+connecting, formatting, sending; a Zotero window opens while it runs).
 
 ## A teaching demo
 

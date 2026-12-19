@@ -25,7 +25,7 @@
       "install": [
         "Download the plugin (below) and keep the .xpi file.",
         "In Zotero, choose Tools, Plugins, then the gear menu, Install Plugin From File…, and choose the file.",
-        "In Zotero's settings, open Trellis lab notebook, type this suite's address and choose Connect."
+        "In Zotero's settings, open Trellis notebook, type this suite's address and choose Connect."
       ],
       "homepage": "https://github.com/Gardiner-Lab/Trellis-Tools/tree/main/portal/plugins/zotero"
     }
