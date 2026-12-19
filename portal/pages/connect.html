@@ -93,7 +93,7 @@ async function load(code) {
       el('dt', {}, 'Computer'), el('dd', {}, found.device),
       el('dt', {}, 'It may'), el('dd', {}, found.addon.scopes.map((s) => SCOPES[s] || s).join(' ')),
       found.addon.sends.length ? [el('dt', {}, 'It sends'), el('dd', {}, found.addon.sends.join(', '))] : null),
-    el('div', { class: 'alert warn' }, 'Connect it only if you started this on your own computer just now and the code '
+    el('div', { class: 'alert warn', style: 'margin-top: 1rem' }, 'Connect it only if you started this on your own computer just now and the code '
       + 'matches the one the program shows. Someone who sent you this link could otherwise put entries in your notebook.'),
     el('div', { class: 'add-row' }, yes, no));
 }

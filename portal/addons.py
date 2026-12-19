@@ -278,6 +278,11 @@ def poll(secret: str, stamp_of: Callable[[str], Optional[str]]) -> dict:
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
     device_id = secrets.token_hex(8)
     with labs.connect() as conn:
+        # The same computer connected again (the program reinstalled, say): the new token takes the old one's place,
+        # so the dashboard lists each computer once.
+        conn.execute('UPDATE addon_tokens SET revoked_at = ?, revoked_by = ? WHERE username = ? AND addon_id = ? '
+                     'AND device = ? AND revoked_at IS NULL',
+                     (labs._now(), row['approved_by'], row['approved_by'], addon['id'], row['device']))
         conn.execute('INSERT INTO addon_tokens (id, username, addon_id, device, token_hash, scopes, stamp, created_at) '
                      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                      (device_id, row['approved_by'], addon['id'], row['device'], _hash(token),

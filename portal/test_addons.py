@@ -247,3 +247,13 @@ def test_tools_can_read_the_addons_names(portal):
     with module.labs.connect() as conn:
         rows = {r['id']: r['name'] for r in conn.execute('SELECT id, name FROM addons')}
     assert rows['trellis-cam'] == 'Trellis Cam'
+
+
+def test_connecting_the_same_computer_again_replaces_it(portal):
+    """Reinstalling the program and connecting again lists the computer once, and the old token stops."""
+    _, client_for, _ = portal
+    first, person = connected(portal)
+    second, _ = connected(portal)
+    assert [d['device'] for d in person.get('/api/addons').get_json()['devices']] == ['Lab Mac']
+    assert check(client_for(), first['token']).status_code == 401
+    assert check(client_for(), second['token']).status_code == 200

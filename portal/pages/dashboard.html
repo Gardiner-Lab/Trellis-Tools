@@ -596,13 +596,13 @@ const addonsTab = {
         addon.status === 'available' && addon.enabled ? el('p', { class: 'hint' }, `To connect it, choose “Connect to Trellis” in ${addon.name} `
           + 'on your computer: it shows a code and opens a page here to confirm it.'
           + (addon.homepage ? ' ' : ''), addon.homepage ? el('a', { href: addon.homepage, target: '_blank', rel: 'noopener' }, 'Where to get it') : null) : null,
-        mine.length ? el('table', { class: 'table' },
+        mine.length ? el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
           el('thead', {}, el('tr', {}, el('th', {}, 'Computer'), el('th', {}, 'Connected'), el('th', {}, 'Last used'), el('th', {}))),
           el('tbody', {}, mine.map((d) => el('tr', {},
             el('td', {}, d.device), el('td', {}, euDate(d.created_at)), el('td', {}, d.last_used_at ? euDate(d.last_used_at) : 'not yet'),
             el('td', {}, el('button', { class: 'btn small secondary', type: 'button',
               onclick: () => { if (confirm(`Disconnect ${addon.name} on ${d.device}? It stops working there at once.`)) {
-                act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this); } } }, 'Disconnect'))))))
+                act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this); } } }, 'Disconnect')))))))
           : null,
         data.can_manage ? el('label', { class: 'toggle' },
           el('input', { type: 'checkbox', checked: addon.enabled,
@@ -618,11 +618,11 @@ const addonsTab = {
           + '(a graph and the code that drew it, a timelapse, a citation) goes into your notebook. Each computer you connect is '
           + 'listed here and can be disconnected. A connected add-on can only add to your notebook: it cannot read it.'),
         data.teaching ? el('div', { class: 'alert warn' }, 'This is a shared teaching account: it cannot connect add-ons.') : null),
-      data.addons.map(card),
+      ...data.addons.map(card),
       others.length ? el('div', { class: 'card' }, el('h2', {}, 'Other connected computers'),
         el('p', { class: 'hint' }, 'Of add-ons the lab no longer uses: they do nothing now.'),
         others.map((d) => el('p', {}, `${d.addon} on ${d.device} `, el('button', { class: 'btn small secondary', type: 'button',
-          onclick: () => act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this) }, 'Disconnect')))) : null);
+          onclick: () => act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this) }, 'Disconnect')))) : '');
   },
 };
 

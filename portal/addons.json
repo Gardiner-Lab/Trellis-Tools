@@ -7,7 +7,7 @@
       "glyph": "camera",
       "kind": "desktop",
       "summary": "Send timelapse previews, graphs and the code that made them from the Trellis Cam desktop app to your notebook.",
-      "sends": ["Timelapse previews", "Graphs", "Statistics", "The code and settings behind each"],
+      "sends": ["timelapse previews", "graphs", "statistics", "the code and settings behind each"],
       "requires": [{"name": "R", "optional": true, "why": "for the statistics and R graphs", "url": "https://cran.r-project.org"}],
       "scopes": ["notebook:append"],
       "homepage": "https://github.com/Gardiner-Lab/trellis-cam"
@@ -18,7 +18,7 @@
       "glyph": "library",
       "kind": "desktop",
       "summary": "Send papers from your Zotero library to your notebook as citations.",
-      "sends": ["Citations", "Notes on papers"],
+      "sends": ["citations", "notes on papers"],
       "requires": [{"name": "Zotero 7", "optional": false, "why": "the plugin runs inside it", "url": "https://www.zotero.org/download/"}],
       "scopes": ["notebook:append"],
       "status": "coming"
