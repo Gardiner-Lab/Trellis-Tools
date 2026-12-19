@@ -331,3 +331,13 @@ def test_a_plugin_is_not_offered_when_the_lab_has_turned_its_addon_off(portal):
     sign_in(boss, 'boss', 'boss-password')
     assert boss.put('/api/admin/addons/zotero', json={'enabled': False}).status_code == 200
     assert boss.get('/addons/zotero/download').status_code == 404
+
+
+def test_a_computer_of_an_addon_no_longer_in_the_catalogue_is_shown_by_its_name(portal):
+    module, client_for, _ = portal
+    body, person = connected(portal)
+    with module.labs.connect() as conn:
+        conn.execute("INSERT INTO addons (id, name, glyph, enabled) VALUES ('old-scope', 'Old Scope Reader', NULL, 1)")
+        conn.execute("UPDATE addon_tokens SET addon_id = 'old-scope'")
+    [device] = person.get('/api/addons').get_json()['devices']
+    assert device['addon_name'] == 'Old Scope Reader'

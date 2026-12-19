@@ -277,7 +277,7 @@ def decide(code: str, username: str, approve: bool) -> dict:
     """The person connects the computer (approve) or refuses it."""
     found = pairing(code)
     if found is None:
-        raise LookupError('That code has expired or was already used. Start connecting again in the program.')
+        raise LookupError('There is no such code, or it has expired or was already used. Check it, or start connecting again in the program.')
     with labs.connect() as conn:
         if approve:
             conn.execute('UPDATE addon_pairings SET approved_by = ? WHERE code = ?', (username, normalise_code(code)))
@@ -371,10 +371,12 @@ def identify(token: str, method: str, path: str, address: str,
 
 def devices(username: str) -> List[dict]:
     """This person's connected computers."""
-    names = {a['id']: a['name'] for a in catalogue()}
     with labs.connect() as conn:
+        # Named as the suite last knew it, also when it has since left the catalogue.
+        names = {r['id']: r['name'] for r in conn.execute('SELECT id, name FROM addons') if r['name']}
         rows = conn.execute('SELECT * FROM addon_tokens WHERE username = ? AND revoked_at IS NULL '
                             'ORDER BY created_at DESC', (username,)).fetchall()
+    names.update({a['id']: a['name'] for a in catalogue()})
     return [{'id': r['id'], 'addon': r['addon_id'], 'addon_name': names.get(r['addon_id'], r['addon_id']),
              'device': r['device'], 'scopes': r['scopes'].split(), 'created_at': r['created_at'],
              'last_used_at': r['last_used_at']} for r in rows]

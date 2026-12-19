@@ -1657,7 +1657,7 @@ def addon_pairing(code):
         return refused
     found = addons.pairing(code)
     if found is None:
-        return jsonify({'error': 'That code has expired or was already used. Start connecting again in the program.'}), 404
+        return jsonify({'error': 'There is no such code, or it has expired or was already used. Check it, or start connecting again in the program.'}), 404
     return jsonify({'pairing': found})
 
 
