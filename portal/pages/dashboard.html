@@ -599,7 +599,8 @@ const addonsTab = {
         mine.length ? el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
           el('thead', {}, el('tr', {}, el('th', {}, 'Computer'), el('th', {}, 'Connected'), el('th', {}, 'Last used'), el('th', {}))),
           el('tbody', {}, mine.map((d) => el('tr', {},
-            el('td', {}, d.device), el('td', {}, euDate(d.created_at)), el('td', {}, d.last_used_at ? euDate(d.last_used_at) : 'not yet'),
+            el('td', {}, d.device), el('td', { style: 'white-space: nowrap' }, euDate(d.created_at)),
+            el('td', { style: 'white-space: nowrap' }, d.last_used_at ? euDate(d.last_used_at) : 'not yet'),
             el('td', {}, el('button', { class: 'btn small secondary', type: 'button',
               onclick: () => { if (confirm(`Disconnect ${addon.name} on ${d.device}? It stops working there at once.`)) {
                 act(api('DELETE', `api/addons/devices/${encodeURIComponent(d.id)}`), 'Disconnected.', this); } } }, 'Disconnect')))))))
